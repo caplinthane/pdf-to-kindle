@@ -9,6 +9,9 @@ def classify_line(text, font_size):
     if text.startswith("CHAPTER "):
         return "chapter_label"
 
+    if text.startswith("Figure "):
+        return "figure_caption"
+
     if font_size >= 35:
         return "chapter_title"
 
@@ -28,7 +31,7 @@ def main():
 
     document = pymupdf.open(filename)
 
-    extracted_lines = []
+    extracted_blocks = []
 
     for page_index in range(len(document)):
         page_data = document[page_index].get_text("dict")
@@ -39,6 +42,9 @@ def main():
         for block in page_data["blocks"]:
             if "lines" not in block:
                 continue
+
+            block_lines = []
+            block_font_sizes = []
 
             for line in block["lines"]:
                 spans = line["spans"]
@@ -52,33 +58,44 @@ def main():
                 if not line_text:
                     continue
 
-                largest_size = max(span["size"] for span in spans)
-                category = classify_line(line_text, largest_size)
+                block_lines.append(line_text)
 
-                line_data = {
-                    "page": page_index + 1,
-                    "text": line_text,
-                    "font_size": largest_size,
-                    "category": category,
-                }
+                for span in spans:
+                    block_font_sizes.append(span["size"])
 
-                extracted_lines.append(line_data)
+            if not block_lines:
+                continue
 
-    heading_count = sum(1 for line in extracted_lines if line["category"] != "body")
+            block_text = "\n".join(block_lines)
+
+            largest_size = max(block_font_sizes)
+
+            category = classify_line(" ".join(block_lines), largest_size)
+
+            block_data = {
+                "page": page_index + 1,
+                "text": block_text,
+                "lines": block_lines,
+                "font_size": largest_size,
+                "category": category,
+            }
+
+            extracted_blocks.append(block_data)
+
+    # Print extraction summary
+    heading_count = sum(1 for block in extracted_blocks if block["category"] != "body")
 
     print("Number of pages:", len(document))
-    print("Number of extracted lines:", len(extracted_lines))
+    print("Number of extracted blocks:", len(extracted_blocks))
     print("Number of heading candidates:", heading_count)
 
-    print("\nExtracted content from page 11:")
+    print("\nExtracted blocks from page 11:")
 
-    for line in extracted_lines:
-        if line["page"] == 11:
-            print(
-                f"{line['category']} | "
-                f"Size: {line['font_size']:.1f} | "
-                f"{line['text']}"
-            )
+    for block in extracted_blocks:
+        if block["page"] == 11:
+            print(f"\nCategory: {block['category']}")
+            print(f"Font size: {block['font_size']}")
+            print(block["text"])
 
     document.close()
 
