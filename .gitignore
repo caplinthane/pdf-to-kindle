@@ -4,3 +4,5 @@ __pycache__/
 pboot.pdf
 test.pdf
 output/
+poetry.pdf
+test_pdfs

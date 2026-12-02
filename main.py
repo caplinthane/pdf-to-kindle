@@ -94,10 +94,6 @@ def main():
                 elif y1 < 70:
                     category = "running_header"
 
-                # catches other text near the bottom
-                elif y0 > page_height - 80:
-                    category = "publication_footer"
-
             block_data = {
                 "page": page_index + 1,
                 "text": block_text,
