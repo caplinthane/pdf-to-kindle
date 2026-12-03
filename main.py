@@ -1,5 +1,6 @@
-# PyMuPDF import
 import pymupdf
+import re
+import time
 
 
 # function to define types of text
@@ -16,6 +17,7 @@ def classify_line(text, font_size, fonts):
         return "code_block"
 
     if font_size >= 35:
+        # temporary change
         return "chapter_title"
 
     if font_size >= 20:
@@ -28,15 +30,149 @@ def classify_line(text, font_size, fonts):
     return "body"
 
 
+def is_valid_roman_numeral(text):
+    """Check whether text is a valid Roman numeral."""
+    pattern = re.compile(
+        r"^(?=[MDCLXVI]+$)M{0,4}(CM|CD|D?C{0,3})"
+        r"(XC|XL|L?X{0,3})"
+        r"(IX|IV|V?I{0,3})$",
+        re.IGNORECASE,
+    )
+
+    return bool(pattern.fullmatch(text))
+
+
+def roman_to_int(numeral):
+    """Convert a valid Roman numeral into an integer."""
+
+    if not is_valid_roman_numeral(numeral):
+        return None
+
+    values = {
+        "I": 1,
+        "V": 5,
+        "X": 10,
+        "L": 50,
+        "C": 100,
+        "D": 500,
+        "M": 1000,
+    }
+
+    numeral = numeral.upper()
+    total = 0
+
+    for index, character in enumerate(numeral):
+
+        value = values[character]
+
+        if index + 1 < len(numeral):
+            next_value = values[numeral[index + 1]]
+
+            if value < next_value:
+                total -= value
+            else:
+                total += value
+        else:
+            total += value
+
+    return total
+
+
+def normalise_canto_numeral(text):
+    """Correct a small set of known OCR errors in Canto numerals."""
+
+    numeral = text.strip().upper()
+
+    corrections = {
+        "EXIII": "CXIII",
+        "EX": "CX",
+    }
+
+    return corrections.get(numeral, numeral)
+
+
+def detect_canto_headings(extracted_blocks, document):
+    """Detect Canto headings using typography, position and text."""
+
+    candidates = []
+
+    for block in extracted_blocks:
+
+        text = block["text"].strip()
+        lines = [line.strip() for line in text.splitlines() if line.strip()]
+
+        x0, y0, x1, y1 = block["bbox"]
+
+        page_height = document[block["page"] - 1].rect.height
+        normalized_y = y0 / page_height
+
+        # Pattern 1: Roman numeral combined with an oversized drop cap.
+        if (
+            len(lines) == 2
+            and is_valid_roman_numeral(lines[0])
+            and len(lines[1]) == 1
+            and (lines[1].isalpha() or lines[1] == "1")
+            and 55 <= block["font_size"] <= 72
+            and normalized_y <= 0.17
+        ):
+            candidates.append(
+                {
+                    "page": block["page"],
+                    "number": lines[0].upper(),
+                    "value": roman_to_int(lines[0]),
+                    "type": "drop_cap",
+                    "block": block,
+                }
+            )
+
+            continue
+
+        # Pattern 2: Standalone Roman numeral headings.
+        if len(lines) != 1:
+            continue
+
+        original_text = lines[0]
+        numeral = normalise_canto_numeral(original_text)
+
+        if (
+            is_valid_roman_numeral(numeral)
+            and 20 <= block["font_size"] <= 40
+            and normalized_y <= 0.17
+        ):
+            candidates.append(
+                {
+                    "page": block["page"],
+                    "number": numeral,
+                    "value": roman_to_int(numeral),
+                    "type": (
+                        "ocr_corrected"
+                        if numeral != original_text.upper()
+                        else "standalone"
+                    ),
+                    "block": block,
+                }
+            )
+
+    candidates.sort(key=lambda candidate: candidate["page"])
+
+    return candidates
+
+
 # main pdf processing and formatting checks
 def main():
     filename = input("Enter PDF filename: ")
 
     document = pymupdf.open(filename)
 
+    extraction_start = time.perf_counter()
+
     extracted_blocks = []
 
     for page_index in range(len(document)):
+        print(
+            f"\rExtracting page {page_index + 1}/{len(document)}...", end="", flush=True
+        )
+
         page_data = document[page_index].get_text("dict")
 
         if not isinstance(page_data, dict):
@@ -113,11 +249,45 @@ def main():
         "publication_footer",
     }
 
+    print("\nDEBUG: Reached content block preparation")
+
     content_blocks = []
 
     for block in extracted_blocks:
         if block["category"] not in excluded_categories:
             content_blocks.append(block)
+
+    # Detect Canto headings
+    canto_candidates = detect_canto_headings(extracted_blocks, document)
+
+    print("\nDEBUG: Finished Canto detection")
+
+    print("\n========== NEW DETECTOR TEST ==========")
+    print("Total detected:", len(canto_candidates))
+
+    for candidate in canto_candidates:
+        print(
+            f"Page {candidate['page']} | "
+            f"Canto {candidate['number']} "
+            f"({candidate['value']}) | "
+            f"Type: {candidate['type']}"
+        )
+
+    print("========== END NEW DETECTOR TEST ==========")
+
+    print("\n========== DETECTED CANTO HEADINGS ==========")
+
+    for candidate in canto_candidates:
+        print(
+            f"Page {candidate['page']} | "
+            f"Canto {candidate['number']} "
+            f"({candidate['value']}) | "
+            f"Type: {candidate['type']}"
+        )
+
+    print("Total Canto headings detected:", len(canto_candidates))
+
+    print("========== END OF CANTO DETECTION ==========")
 
     # organises blocks into chapters
     chapters = []
@@ -339,6 +509,174 @@ def main():
         for block in extracted_blocks:
             if block["page"] == page_number:
                 print(f"{block['category']} | " f"{block['text']!r}")
+
+    print("\nPotential Canto headings:")
+
+    for block in extracted_blocks:
+        if block["category"] in ["section_heading", "chapter_title"]:
+            print(
+                f"Page {block['page']} | "
+                f"Category: {block['category']} | "
+                f"Font size: {block['font_size']:.1f} | "
+                f"Text: {block['text']!r}"
+            )
+
+        # Find blocks that contain only a Roman numeral
+    roman_pattern = re.compile(
+        r"^(?=[MDCLXVI]+$)M{0,4}(CM|CD|D?C{0,3})"
+        r"(XC|XL|L?X{0,3})"
+        r"(IX|IV|V?I{0,3})$",
+        re.IGNORECASE,
+    )
+
+    canto_heading_pattern = re.compile(r"^[MDCLXVI]+$", re.IGNORECASE)
+
+    print("\nPotential standalone Canto headings:")
+
+    standalone_candidates = []
+
+    for block in extracted_blocks:
+        text = block["text"].strip()
+
+        x0, y0, x1, y1 = block["bbox"]
+        page_height = document[block["page"] - 1].rect.height
+
+        normalized_y = y0 / page_height
+
+        if (
+            canto_heading_pattern.fullmatch(text)
+            and 20 <= block["font_size"] <= 40
+            and normalized_y <= 0.17
+        ):
+            standalone_candidates.append(block)
+
+        print(
+            f"Page {block['page']} | "
+            f"Font: {block['font_size']:.1f} | "
+            f"Text: {text!r}"
+        )
+
+    print("Total standalone heading candidates:", len(standalone_candidates))
+
+    old_canto_candidates = []
+
+    for block in extracted_blocks:
+        text = block["text"].strip()
+
+        if (
+            block["category"] in ("section_heading", "chapter_title")
+            and block["font_size"] >= 20
+            and roman_pattern.fullmatch(text)
+        ):
+            old_canto_candidates.append(block)
+
+    print("\n========== STANDALONE HEADING CONTEXT ==========")
+
+    for block in standalone_candidates:
+        page_number = block["page"]
+
+        print(f"\nPage {page_number} | " f"Candidate: {block['text'].strip()!r}")
+
+        following_blocks = [
+            item
+            for item in extracted_blocks
+            if item["page"] == page_number and item["bbox"][1] > block["bbox"][3]
+        ]
+
+        following_blocks.sort(key=lambda item: item["bbox"][1])
+
+        for following in following_blocks[:3]:
+            print(
+                f"  {following['category']} | "
+                f"Font: {following['font_size']:.1f} | "
+                f"{following['text'].strip()[:120]!r}"
+            )
+
+    print("========== END OF STANDALONE HEADING CONTEXT ==========")
+
+    print("\n========== LATE CANTO HEADING INSPECTION ==========")
+
+    inspection_pages = [778, 781, 785, 787, 792, 795]
+
+    for block in extracted_blocks:
+        if block["page"] in inspection_pages:
+            x0, y0, x1, y1 = block["bbox"]
+
+            page_height = document[block["page"] - 1].rect.height
+
+            print(
+                f"Page {block['page']} | "
+                f"Position: {y0 / page_height:.1%} | "
+                f"Font: {block['font_size']:.1f} | "
+                f"Category: {block['category']} | "
+                f"Text: {block['text'].strip()!r}"
+            )
+
+    print("========== END OF LATE CANTO HEADING INSPECTION ==========")
+
+    print("\n========== DROP-CAP CANTO CANDIDATES ==========")
+
+    drop_cap_candidates = []
+
+    for block in extracted_blocks:
+        lines = [line.strip() for line in block["text"].splitlines() if line.strip()]
+
+        if (
+            len(lines) == 2
+            and roman_pattern.fullmatch(lines[0])
+            and len(lines[1]) == 1
+            and block["font_size"] >= 35
+        ):
+            drop_cap_candidates.append(block)
+
+            print(
+                f"Page {block['page']} | "
+                f"Font: {block['font_size']:.1f} | "
+                f"Numeral: {lines[0]} | "
+                f"Drop cap: {lines[1]!r}"
+            )
+
+    print("Total drop-cap candidates:", len(drop_cap_candidates))
+
+    print("========== END OF DROP-CAP CANDIDATES ==========")
+
+    print("\n========== DROP-CAP POSITION INSPECTION ==========")
+
+    for block in drop_cap_candidates:
+        x0, y0, x1, y1 = block["bbox"]
+
+        page_height = document[block["page"] - 1].rect.height
+
+        print(
+            f"Page {block['page']} | "
+            f"Position: {y0 / page_height:.1%}–{y1 / page_height:.1%} | "
+            f"Text: {block['text'].strip()!r}"
+        )
+
+    print("Total drop-cap candidates inspected:", len(drop_cap_candidates))
+
+    print("========== END OF DROP-CAP POSITION INSPECTION ==========")
+
+    print("\n========== CANDIDATE POSITION INSPECTION ==========")
+
+    for block in old_canto_candidates:
+        x0, y0, x1, y1 = block["bbox"]
+
+        page_height = document[block["page"] - 1].rect.height
+
+        print(
+            f"Page {block['page']} | "
+            f"Position: {y0 / page_height:.1%}–{y1 / page_height:.1%} | "
+            f"Font: {block['font_size']:.1f} | "
+            f"Text: {block['text'].strip()!r}"
+        )
+
+    print(f"Total candidates inspected: {len(canto_candidates)}")
+    print("========== END OF POSITION INSPECTION ==========")
+
+    extraction_time = time.perf_counter() - extraction_start
+
+    print(f"\nExtraction completed in {extraction_time:.2f} seconds.")
 
     document.close()
 
