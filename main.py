@@ -105,9 +105,13 @@ def detect_canto_headings(extracted_blocks, document):
     # detects canto headings using typography, position, and text
 
     candidates = []
+    page_heights = {}
 
     for block in extracted_blocks:
-        page_height = document[block["page"] - 1].rect.height
+        page_number = block["page"]
+        if page_number not in page_heights:
+            page_heights[page_number] = document[page_number - 1].rect.height
+        page_height = page_heights[page_number]
 
         # inspects individual spans
         # blocks can contain both a large decorative character
@@ -536,23 +540,26 @@ def extract_pdf(filename, progress_callback=None):
 
     extracted_blocks = []
 
-    for page_index in range(len(document)):
+    page_count = len(document)
+    for page_index in range(page_count):
+        page = document[page_index]
+        page_rect = page.rect
+        page_height = page_rect.height
         if progress_callback is None:
             print(
-                f"\rExtracting PDF: page {page_index + 1}/{len(document)}",
+                f"\rExtracting PDF: page {page_index + 1}/{page_count}",
                 end="",
                 flush=True,
             )
         else:
-            progress_callback(page_index + 1, len(document))
+            progress_callback(page_index + 1, page_count)
         # uses dictionary extraction to retain font, size, and position
         # information that plain text extraction would otherwise discard
-        page_data = document[page_index].get_text("dict")
+        page_data = page.get_text("dict")
 
         if not isinstance(page_data, dict):
             continue
 
-        page_rect = document[page_index].rect
         has_page_text = any(
             "lines" in page_block
             and any(
@@ -582,6 +589,7 @@ def extract_pdf(filename, progress_callback=None):
                 continue
 
             block_lines = []
+            line_details = []
             block_font_sizes = []
             block_fonts = set()
             block_spans = []
@@ -599,6 +607,9 @@ def extract_pdf(filename, progress_callback=None):
                     continue
 
                 block_lines.append(line_text)
+                line_details.append(
+                    {"text": line_text, "bbox": line["bbox"]}
+                )
 
                 for span in spans:
                     block_font_sizes.append(span["size"])
@@ -628,8 +639,6 @@ def extract_pdf(filename, progress_callback=None):
 
             # get block position on the page
             x0, y0, x1, y1 = block["bbox"]
-
-            page_height = document[page_index].rect.height
 
             # removes page furniture before structural analysis
             # OCR can confuse digits with similar looking letters
@@ -664,19 +673,7 @@ def extract_pdf(filename, progress_callback=None):
                 "lines": block_lines,
                 # keeps individual line positions so fragmented text can
                 # later be reconstructed in the original order
-                "line_details": [
-                    {
-                        "text": "".join(span["text"] for span in line["spans"])
-                        .replace("\x07", "")
-                        .strip(),
-                        "bbox": line["bbox"],
-                    }
-                    for line in block["lines"]
-                    if line["spans"]
-                    and "".join(span["text"] for span in line["spans"])
-                    .replace("\x07", "")
-                    .strip()
-                ],
+                "line_details": line_details,
                 "font_size": largest_size,
                 "category": category,
                 "fonts": sorted(block_fonts),
