@@ -1,7 +1,10 @@
 import pymupdf
 import re
 import time
+from pathlib import Path
 from statistics import median
+
+from epub_writer import default_epub_path, write_epub
 
 
 def classify_block(text, font_size, fonts):
@@ -722,6 +725,12 @@ def main():
     filename = input("Enter PDF filename: ")
     document, extracted_blocks, extraction_time = extract_pdf(filename)
     structure = analyze_structure(extracted_blocks, document)
+    metadata = document.metadata or {}
+    title = metadata.get("title") or Path(filename).stem
+    creator = metadata.get("author") or ""
+    epub_path = default_epub_path(filename)
+    write_epub(structure, title, creator, epub_path)
+
     print(f"\nExtracted {len(extracted_blocks)} blocks from {len(document)} pages.")
     print(
         f"Organised {len(structure['chapters'])} chapters and "
@@ -731,6 +740,7 @@ def main():
         f"Detected {sum(len(stanzas) for stanzas in structure['stanzas_by_canto'].values())} stanzas."
     )
     print(f"PDF extraction completed in {extraction_time:.2f} seconds.")
+    print(f"EPUB saved to {epub_path}.")
     document.close()
 
 
