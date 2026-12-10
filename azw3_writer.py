@@ -1,6 +1,6 @@
 """AZW3 exporter for EPUBs produced by this project."""
 
-from collections import defaultdict, deque
+from collections import defaultdict
 from hashlib import sha1
 from io import BytesIO
 from pathlib import Path
@@ -784,6 +784,10 @@ def _split_kf8_chunks(fragment, maximum_size=8192):
 
     def add_text_token(token):
         nonlocal current
+        if len(token) <= maximum_size - len(current) and b"&" not in token:
+            current.extend(token)
+            return
+
         position = 0
         while position < len(token):
             if token[position] == ord("&"):
@@ -902,23 +906,22 @@ def _pdb_record(title, records):
 def _palmdoc_compress(data):
     """Compress one text record using the PalmDOC byte encoding."""
     output = bytearray()
-    positions = defaultdict(deque)
+    positions = defaultdict(list)
     position = 0
 
     def add_positions(start, end):
         for index in range(start, end):
             if index + 3 <= len(data):
-                key = data[index : index + 3]
+                key = (data[index] << 16) | (data[index + 1] << 8) | data[index + 2]
                 matches = positions[key]
                 matches.append(index)
-                while matches and index - matches[0] > 2047:
-                    matches.popleft()
 
     def best_match(index):
         if index + 3 > len(data):
             return 0, 0
 
-        matches = positions.get(data[index : index + 3])
+        key = (data[index] << 16) | (data[index + 1] << 8) | data[index + 2]
+        matches = positions.get(key)
         if not matches:
             return 0, 0
 
