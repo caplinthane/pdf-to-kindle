@@ -10,6 +10,7 @@ from main import (
     detect_canto_headings,
     extract_pdf,
     reconstruct_visual_lines,
+    segment_stanzas,
 )
 
 def group_visual_rows(page_blocks, vertical_tolerance=3.0):
@@ -1689,6 +1690,58 @@ def run_diagnostics(filename):
         "Gap ratio >= 4x:",
         sum(item["candidate"]["ratio"] >= 4.0 for item in stanza_gap_anomalies),
     )
+
+    print("\n========== STANZA SEGMENT REVIEW ==========")
+    segmented_cantos = {
+        canto_number: segment_stanzas(lines)
+        for canto_number, lines in reconstructed_canto_lines.items()
+    }
+    all_boundaries = []
+    for canto_number, stanzas in segmented_cantos.items():
+        for stanza_index, stanza in enumerate(stanzas[1:], start=1):
+            boundary = stanza["break_before"]
+            previous_row = stanzas[stanza_index - 1]["rows"][-1]
+            next_row = stanza["rows"][0]
+            all_boundaries.append(
+                {
+                    "canto": canto_number,
+                    "page": next_row["page"],
+                    "ratio": boundary["ratio"],
+                    "before": " ".join(
+                        line["text"] for line in previous_row["lines"]
+                    ),
+                    "after": " ".join(line["text"] for line in next_row["lines"]),
+                }
+            )
+
+    total_stanzas = sum(len(stanzas) for stanzas in segmented_cantos.values())
+    print(f"Cantos segmented: {len(segmented_cantos)}")
+    print(f"Stanza groups: {total_stanzas}")
+    print(f"Detected boundaries: {len(all_boundaries)}")
+
+    review_groups = [
+        (
+            "Closest to the 1.8x cutoff",
+            sorted(all_boundaries, key=lambda item: item["ratio"])[:10],
+        ),
+        (
+            "Largest page-relative gaps",
+            sorted(
+                all_boundaries,
+                key=lambda item: item["ratio"],
+                reverse=True,
+            )[:10],
+        ),
+    ]
+    for heading, samples in review_groups:
+        print(f"\n{heading}:")
+        for item in samples:
+            print(
+                f"Canto {item['canto']} | Page {item['page']} | "
+                f"{item['ratio']:.2f}x | "
+                f"Before: {item['before'][:90]!r} | "
+                f"After: {item['after'][:90]!r}"
+            )
 
     print(f"\nPDF Extraction completed in {extraction_time:.2f} seconds.")
 
