@@ -1,6 +1,7 @@
 import pymupdf
 import re
 import time
+from statistics import median
 
 
 def classify_block(text, font_size, fonts):
@@ -335,6 +336,134 @@ def reconstruct_visual_lines(blocks):
     return reconstructed_lines
 
 
+def segment_stanzas(reconstructed_lines, gap_ratio=1.8, vertical_tolerance=3.0):
+    """Split at large page-relative gaps where adjacent lines match in style.
+
+    A gap must be at least 1.8x the page median and have matching categories,
+    overlapping fonts, and font sizes within 0.5 pt. The gap ratio is retained
+    with each boundary for review against the original page layout.
+    """
+    rows_by_page = {}
+
+    for line in reconstructed_lines:
+        rows = rows_by_page.setdefault(line["page"], [])
+        y_center = (line["y0"] + line["y1"]) / 2
+
+        if rows and abs(y_center - rows[-1]["y_center"]) <= vertical_tolerance:
+            row = rows[-1]
+            row["lines"].append(line)
+            row["y_center"] = sum(
+                (item["y0"] + item["y1"]) / 2 for item in row["lines"]
+            ) / len(row["lines"])
+            row["bbox"] = (
+                min(row["bbox"][0], line["x0"]),
+                min(row["bbox"][1], line["y0"]),
+                max(row["bbox"][2], line["x1"]),
+                max(row["bbox"][3], line["y1"]),
+            )
+        else:
+            rows.append(
+                {
+                    "page": line["page"],
+                    "y_center": y_center,
+                    "bbox": (line["x0"], line["y0"], line["x1"], line["y1"]),
+                    "lines": [line],
+                }
+            )
+
+    for rows in rows_by_page.values():
+        for row in rows:
+            source_fragments = {
+                fragment["block_index"]: fragment
+                for line in row["lines"]
+                for fragment in line["fragments"]
+            }
+            row["categories"] = {
+                fragment["category"] for fragment in source_fragments.values()
+            }
+            row["fonts"] = {
+                font
+                for fragment in source_fragments.values()
+                for font in fragment["fonts"]
+            }
+            row["font_size"] = median(
+                fragment["font_size"] for fragment in source_fragments.values()
+            )
+
+    stanzas = []
+    current_stanza = None
+
+    for page_number in sorted(rows_by_page):
+        rows = rows_by_page[page_number]
+        gaps = [
+            rows[index]["y_center"] - rows[index - 1]["y_center"]
+            for index in range(1, len(rows))
+        ]
+        normal_spacing = median(gaps) if gaps else 0
+
+        for index, row in enumerate(rows):
+            break_before = None
+            if index and normal_spacing > 0:
+                gap = row["y_center"] - rows[index - 1]["y_center"]
+                ratio = gap / normal_spacing
+                previous_row = rows[index - 1]
+                categories_match = row["categories"] == previous_row["categories"]
+                fonts_overlap = bool(row["fonts"] & previous_row["fonts"])
+                font_size_difference = abs(
+                    row["font_size"] - previous_row["font_size"]
+                )
+                previous_row_has_text = any(
+                    character.isalnum()
+                    for line in previous_row["lines"]
+                    for character in line["text"]
+                )
+                row_has_text = any(
+                    character.isalnum()
+                    for line in row["lines"]
+                    for character in line["text"]
+                )
+
+                if (
+                    ratio >= gap_ratio
+                    and categories_match
+                    and fonts_overlap
+                    and font_size_difference < 0.5
+                    and previous_row_has_text
+                    and row_has_text
+                ):
+                    break_before = {
+                        "gap": gap,
+                        "normal_spacing": normal_spacing,
+                        "ratio": ratio,
+                        "categories_match": categories_match,
+                        "fonts_overlap": fonts_overlap,
+                        "font_size_difference": font_size_difference,
+                    }
+
+            if current_stanza is None or break_before is not None:
+                current_stanza = {
+                    "start_page": page_number,
+                    "end_page": page_number,
+                    "rows": [],
+                    "break_before": break_before,
+                }
+                stanzas.append(current_stanza)
+
+            current_stanza["rows"].append(row)
+            current_stanza["end_page"] = page_number
+
+    for stanza in stanzas:
+        stanza["lines"] = [
+            line for row in stanza["rows"] for line in row["lines"]
+        ]
+        stanza["text"] = "\n".join(
+            " ".join(line["text"] for line in row["lines"])
+            for row in stanza["rows"]
+        )
+
+    return stanzas
+
+
 # extracts text and layout metadata from the pdf for structure analysis
 def extract_pdf(filename):
     document = pymupdf.open(filename)
@@ -421,7 +550,8 @@ def extract_pdf(filename):
 
                 is_page_number_candidate = bool(
                     re.fullmatch(
-                        r"[0-9Il|!uOoSsZz.]{1,5}",
+                        # OCR can render zero as a degree symbol in page numbers.
+                        r"[0-9Il|!uOoSsZz.°º]{1,5}",
                         page_number_text,
                         re.IGNORECASE,
                     )
@@ -568,10 +698,15 @@ def analyze_structure(extracted_blocks, document):
         else:
             current_canto["blocks"].append(block)
 
-    reconstructed_canto_lines = {
-        canto["number"]: reconstruct_visual_lines(canto["blocks"])
-        for canto in cantos
-    }
+    reconstructed_canto_lines = {}
+    stanzas_by_canto = {}
+    for canto in cantos:
+        lines = reconstruct_visual_lines(canto["blocks"])
+        stanzas = segment_stanzas(lines)
+        reconstructed_canto_lines[canto["number"]] = lines
+        stanzas_by_canto[canto["number"]] = stanzas
+        canto["stanzas"] = stanzas
+
     return {
         "content_blocks": content_blocks,
         "chapters": chapters,
@@ -579,6 +714,7 @@ def analyze_structure(extracted_blocks, document):
         "cantos": cantos,
         "unassigned_blocks": unassigned_blocks,
         "reconstructed_canto_lines": reconstructed_canto_lines,
+        "stanzas_by_canto": stanzas_by_canto,
     }
 
 
@@ -587,7 +723,13 @@ def main():
     document, extracted_blocks, extraction_time = extract_pdf(filename)
     structure = analyze_structure(extracted_blocks, document)
     print(f"\nExtracted {len(extracted_blocks)} blocks from {len(document)} pages.")
-    print(f"Organised {len(structure['chapters'])} chapters and {len(structure['cantos'])} Cantos.")
+    print(
+        f"Organised {len(structure['chapters'])} chapters and "
+        f"{len(structure['cantos'])} Cantos."
+    )
+    print(
+        f"Detected {sum(len(stanzas) for stanzas in structure['stanzas_by_canto'].values())} stanzas."
+    )
     print(f"PDF extraction completed in {extraction_time:.2f} seconds.")
     document.close()
 
