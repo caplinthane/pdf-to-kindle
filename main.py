@@ -7,6 +7,7 @@ from statistics import median
 
 from epub_writer import default_epub_path, write_epub
 from azw3_writer import Azw3ExportError, write_azw3
+from azw3_validation import validate_azw3
 
 
 def classify_block(text, font_size, fonts):
@@ -835,6 +836,17 @@ def main():
         print(f"AZW3 export failed: {error}")
         return 1
 
+    validation = validate_azw3(azw3_path)
+    if not validation.valid:
+        print(f"AZW3 validation failed for {azw3_path}:")
+        for error in validation.errors:
+            print(f"  {error}")
+        return 1
+
+    print(
+        f"AZW3 structure checked: {validation.record_count} records, "
+        f"{validation.text_record_count} text records."
+    )
     print(f"AZW3 saved to {azw3_path}.")
     return 0
 
