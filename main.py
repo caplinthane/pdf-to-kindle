@@ -529,7 +529,7 @@ def _extract_epub_image_block(
 
 
 # extracts text and layout metadata from the pdf for structure analysis
-def extract_pdf(filename):
+def extract_pdf(filename, progress_callback=None):
     document = pymupdf.open(filename)
 
     extraction_start = time.perf_counter()
@@ -537,11 +537,14 @@ def extract_pdf(filename):
     extracted_blocks = []
 
     for page_index in range(len(document)):
-        print(
-            f"\rExtracting PDF: page {page_index + 1}/{len(document)}",
-            end="",
-            flush=True,
-        )
+        if progress_callback is None:
+            print(
+                f"\rExtracting PDF: page {page_index + 1}/{len(document)}",
+                end="",
+                flush=True,
+            )
+        else:
+            progress_callback(page_index + 1, len(document))
         # uses dictionary extraction to retain font, size, and position
         # information that plain text extraction would otherwise discard
         page_data = document[page_index].get_text("dict")
