@@ -1,6 +1,7 @@
 """Build a small EPUB 3 book from the parsed PDF structure."""
 
 from datetime import datetime, timezone
+from hashlib import sha256
 from html import escape
 from pathlib import Path
 from uuid import uuid4
@@ -24,17 +25,34 @@ def default_epub_path(pdf_filename):
         version += 1
 
 
-def _render_block(block):
+def _render_image(block, image_paths):
+    source = image_paths.get(id(block))
+    if not source:
+        return ""
+    alt = escape(block.get("alt", "Illustration"))
+    dimensions = ""
+    if block.get("width") and block.get("height"):
+        dimensions = f' width="{block["width"]}" height="{block["height"]}"'
+    return (
+        '<figure class="illustration">'
+        f'<img src="{escape(source)}" alt="{alt}"{dimensions} />'
+        "</figure>"
+    )
+
+
+def _render_block(block, image_paths):
+    if block.get("category") == "image":
+        return _render_image(block, image_paths)
     lines = block.get("lines") or block.get("text", "").splitlines()
     text = " ".join(line.strip() for line in lines if line.strip())
     return f"<p>{escape(text)}</p>" if text else ""
 
 
-def _render_blocks(blocks):
-    return "\n".join(_render_block(block) for block in blocks)
+def _render_blocks(blocks, image_paths):
+    return "\n".join(_render_block(block, image_paths) for block in blocks)
 
 
-def _render_canto(canto):
+def _render_canto(canto, image_paths):
     heading_text = canto.get("heading", {}).get("text", "").strip()
     if not heading_text:
         heading_text = f"Canto {canto['number']}"
@@ -43,25 +61,76 @@ def _render_canto(canto):
     stanzas = canto.get("stanzas", [])
 
     if stanzas:
-        for stanza in stanzas:
-            stanza_rows = []
+        ordered_items = []
+        for stanza_index, stanza in enumerate(stanzas):
             for row in stanza["rows"]:
-                row_text = " ".join(
-                    line["text"].strip()
-                    for line in row["lines"]
-                    if line["text"].strip()
+                ordered_items.append(
+                    (
+                        row["page"],
+                        row["bbox"][1],
+                        row["bbox"][0],
+                        "row",
+                        stanza_index,
+                        row,
+                    )
                 )
-                if row_text:
-                    stanza_rows.append(escape(row_text))
-            if stanza_rows:
-                body.append(f'<p class="stanza">{"<br />".join(stanza_rows)}</p>')
+        for block in canto.get("blocks", []):
+            if block.get("category") == "image":
+                ordered_items.append(
+                    (
+                        block["page"],
+                        block["bbox"][1],
+                        block["bbox"][0],
+                        "image",
+                        None,
+                        block,
+                    )
+                )
+        ordered_items.sort(key=lambda item: item[:3])
+
+        current_stanza_index = None
+        current_stanza_rows = []
+
+        def append_stanza():
+            if current_stanza_rows:
+                body.append(
+                    '<p class="stanza">'
+                    + "<br />".join(current_stanza_rows)
+                    + "</p>"
+                )
+
+        for _, _, _, item_type, stanza_index, item in ordered_items:
+            if item_type == "image":
+                append_stanza()
+                current_stanza_rows = []
+                current_stanza_index = None
+                body.append(_render_image(item, image_paths))
+                continue
+
+            if (
+                current_stanza_rows
+                and stanza_index != current_stanza_index
+            ):
+                append_stanza()
+                current_stanza_rows = []
+
+            current_stanza_index = stanza_index
+            row_text = " ".join(
+                line["text"].strip()
+                for line in item["lines"]
+                if line["text"].strip()
+            )
+            if row_text:
+                current_stanza_rows.append(escape(row_text))
+
+        append_stanza()
     else:
-        body.append(_render_blocks(canto.get("blocks", [])))
+        body.append(_render_blocks(canto.get("blocks", []), image_paths))
 
     return "\n".join(body)
 
 
-def _render_chapter(chapter, index):
+def _render_chapter(chapter, index, image_paths):
     chapter_number = chapter.get("number", str(index))
     heading = f"Chapter {chapter_number}".strip()
     title = chapter.get("title", "").strip()
@@ -69,7 +138,7 @@ def _render_chapter(chapter, index):
     if title:
         body.append(f"<h2>{escape(title)}</h2>")
 
-    body.append(_render_blocks(chapter.get("intro_blocks", [])))
+    body.append(_render_blocks(chapter.get("intro_blocks", []), image_paths))
     for section in chapter.get("sections", []):
         entries = []
         heading_block = section.get("heading")
@@ -90,17 +159,20 @@ def _render_chapter(chapter, index):
             )
         )
         for block, element in entries:
+            if element == "p":
+                rendered_block = _render_block(block, image_paths)
+                if rendered_block:
+                    body.append(rendered_block)
+                continue
+
             text = block.get("text", "").strip()
             if text:
-                if element == "p":
-                    body.append(_render_block(block))
-                else:
-                    body.append(f"<{element}>{escape(text)}</{element}>")
+                body.append(f"<{element}>{escape(text)}</{element}>")
 
     return "\n".join(part for part in body if part)
 
 
-def _book_sections(structure):
+def _book_sections(structure, image_paths):
     cantos = structure.get("cantos", [])
     chapters = structure.get("chapters", [])
 
@@ -108,11 +180,13 @@ def _book_sections(structure):
         sections = []
         front_matter = structure.get("unassigned_blocks", [])
         if front_matter:
-            sections.append(("Front matter", _render_blocks(front_matter)))
+            sections.append(
+                ("Front matter", _render_blocks(front_matter, image_paths))
+            )
         for canto in cantos:
             title = canto.get("heading", {}).get("text", "").strip()
             title = title or f"Canto {canto['number']}"
-            sections.append((title, _render_canto(canto)))
+            sections.append((title, _render_canto(canto, image_paths)))
         return sections
 
     if chapters:
@@ -128,16 +202,22 @@ def _book_sections(structure):
         sections = []
         front_matter = content_blocks[:first_chapter_index]
         if front_matter:
-            sections.append(("Front matter", _render_blocks(front_matter)))
+            sections.append(
+                ("Front matter", _render_blocks(front_matter, image_paths))
+            )
         for index, chapter in enumerate(chapters, start=1):
             title = f"Chapter {chapter.get('number', index)}"
             if chapter.get("title"):
                 title += f": {chapter['title']}"
-            sections.append((title, _render_chapter(chapter, index)))
+            sections.append(
+                (title, _render_chapter(chapter, index, image_paths))
+            )
         return sections
 
     content_blocks = structure.get("content_blocks", [])
-    return [("Content", _render_blocks(content_blocks))] if content_blocks else []
+    return [
+        ("Content", _render_blocks(content_blocks, image_paths))
+    ] if content_blocks else []
 
 
 def _xhtml_document(title, body, stylesheet=True):
@@ -184,11 +264,20 @@ def _content_document(sections):
     return _xhtml_document("Book", "\n".join(parts))
 
 
-def _package_document(title, creator, identifier):
+def _package_document(title, creator, identifier, images):
     modified = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     creator_item = (
         f"<dc:creator>{escape(creator)}</dc:creator>" if creator else ""
     )
+    image_items = []
+    for asset_path, image in images.items():
+        asset_id = Path(asset_path).stem
+        cover_property = ' properties="cover-image"' if image["is_cover"] else ""
+        image_items.append(
+            f'<item id="{asset_id}" href="{escape(asset_path)}" '
+            f'media-type="{image["media_type"]}"{cover_property} />'
+        )
+    image_manifest = "\n    ".join(image_items)
     return f'''<?xml version="1.0" encoding="utf-8"?>
 <package xmlns="http://www.idpf.org/2007/opf" version="3.0"
          unique-identifier="book-id" xml:lang="en">
@@ -203,6 +292,7 @@ def _package_document(title, creator, identifier):
     <item id="content" href="content.xhtml" media-type="application/xhtml+xml" />
     <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav" />
     <item id="styles" href="styles.css" media-type="text/css" />
+    {image_manifest}
   </manifest>
   <spine>
     <itemref idref="content" />
@@ -213,7 +303,37 @@ def _package_document(title, creator, identifier):
 
 def write_epub(structure, title, creator, output_path):
     """Write an EPUB 3 archive and return its path."""
-    sections = _book_sections(structure)
+    image_paths = {}
+    images = {}
+    for block in structure.get("content_blocks", []):
+        if block.get("category") != "image":
+            continue
+        image_data = block.get("image_data")
+        image_format = block.get("image_ext")
+        media_type = {"jpeg": "image/jpeg", "png": "image/png"}.get(
+            image_format
+        )
+        if not image_data or not media_type:
+            continue
+
+        digest = sha256(image_data).hexdigest()[:16]
+        extension = "jpg" if image_format == "jpeg" else "png"
+        asset_path = f"images/image-{digest}.{extension}"
+        image_paths[id(block)] = asset_path
+        images.setdefault(
+            asset_path,
+            {
+                "data": image_data,
+                "media_type": media_type,
+                "is_cover": False,
+            },
+        )
+        if block.get("is_cover") and not any(
+            image["is_cover"] for image in images.values()
+        ):
+            images[asset_path]["is_cover"] = True
+
+    sections = _book_sections(structure, image_paths)
     if not sections:
         raise ValueError("No readable content was found for the EPUB.")
 
@@ -236,7 +356,7 @@ def write_epub(structure, title, creator, output_path):
         )
         epub.writestr(
             "OEBPS/package.opf",
-            _package_document(title, creator, identifier),
+            _package_document(title, creator, identifier, images),
             compress_type=ZIP_DEFLATED,
         )
         epub.writestr(
@@ -253,8 +373,16 @@ def write_epub(structure, title, creator, output_path):
             "OEBPS/styles.css",
             "body { line-height: 1.45; }\n"
             "p { margin: 0 0 0.8em; }\n"
-            ".stanza { margin: 0 0 1.5em; text-indent: 0; }\n",
+            ".stanza { margin: 0 0 1.5em; text-indent: 0; }\n"
+            ".illustration { margin: 1em auto; text-align: center; }\n"
+            ".illustration img { height: auto; max-width: 100%; }\n",
             compress_type=ZIP_DEFLATED,
         )
+        for asset_path, image in images.items():
+            epub.writestr(
+                f"OEBPS/{asset_path}",
+                image["data"],
+                compress_type=ZIP_DEFLATED,
+            )
 
     return output_path
