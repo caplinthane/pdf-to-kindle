@@ -1,11 +1,11 @@
-# PyMuPDF import
 import pymupdf
+import re
+import time
 
 
-# function to define types of text
-# checks based on text & font sizes
-def classify_line(text, font_size, fonts):
-
+def classify_block(text, font_size, fonts):
+    # check explicit labels/font families before font-sizes
+    # these are more reliable than just font size on its own
     if text.startswith("CHAPTER "):
         return "chapter_label"
 
@@ -15,6 +15,7 @@ def classify_line(text, font_size, fonts):
     if fonts and all("Mono" in font for font in fonts):
         return "code_block"
 
+    # provides a fallback for headings without explicit labels
     if font_size >= 35:
         return "chapter_title"
 
@@ -28,27 +29,343 @@ def classify_line(text, font_size, fonts):
     return "body"
 
 
-# main pdf processing and formatting checks
-def main():
-    filename = input("Enter PDF filename: ")
+def is_valid_roman_numeral(text):
+    # check whether text follows standard roman numeral rules
+    pattern = re.compile(
+        r"^(?=[MDCLXVI]+$)M{0,4}(CM|CD|D?C{0,3})"
+        r"(XC|XL|L?X{0,3})"
+        r"(IX|IV|V?I{0,3})$",
+        re.IGNORECASE,
+    )
 
+    return bool(pattern.fullmatch(text))
+
+
+def roman_numeral_to_int(numeral):
+    # convert a valid roman numeral into an integer
+
+    if not is_valid_roman_numeral(numeral):
+        return None
+
+    values = {
+        "I": 1,
+        "V": 5,
+        "X": 10,
+        "L": 50,
+        "C": 100,
+        "D": 500,
+        "M": 1000,
+    }
+
+    numeral = numeral.upper()
+    total = 0
+
+    for index, character in enumerate(numeral):
+
+        value = values[character]
+
+        if index + 1 < len(numeral):
+            next_value = values[numeral[index + 1]]
+
+            if value < next_value:
+                total -= value
+            else:
+                total += value
+        else:
+            total += value
+
+    return total
+
+
+def normalise_canto_numeral(text):
+    # corrects any known OCR substitutions in canto headings
+
+    numeral = text.strip().upper()
+
+    # keeps corrections limited to observed heading errors
+    # applying broad OCR corrections to body text can alter content that is legitimate
+    corrections = {
+        "EXIII": "CXIII",
+        "EX": "CX",
+        "ELL": "CII",
+        "ELLI": "CIII",
+    }
+
+    return corrections.get(numeral, numeral)
+
+
+def detect_canto_headings(extracted_blocks, document):
+    # detects canto headings using typography, position, and text
+
+    candidates = []
+
+    for block in extracted_blocks:
+        page_height = document[block["page"] - 1].rect.height
+
+        # inspects individual spans
+        # blocks can contain both a large decorative character
+        # and a smaller roman numeral
+        numeral_span = None
+
+        for span in block["spans"]:
+            original_text = span["text"].strip()
+            numeral = normalise_canto_numeral(original_text)
+
+            if is_valid_roman_numeral(numeral):
+                numeral_span = span
+                break
+
+        if numeral_span is None:
+            continue
+
+        original_text = numeral_span["text"].strip()
+        numeral = normalise_canto_numeral(original_text)
+
+        # uses the numeral's own geometry rather than the whole text block's
+        # this avoids misclassifying headings with oversized drop caps
+        span_y0 = numeral_span["bbox"][1]
+        normalized_y = span_y0 / page_height
+        font_size = numeral_span["size"]
+
+        # requires both suitable typography and a position near the page top
+        if not (20 <= font_size <= 40 and normalized_y <= 0.17):
+            continue
+
+        candidates.append(
+            {
+                "page": block["page"],
+                "number": numeral,
+                "value": roman_numeral_to_int(numeral),
+                "type": (
+                    "ocr_corrected"
+                    if numeral != original_text.upper()
+                    else "standalone"
+                ),
+                "block": block,
+            }
+        )
+
+    candidates.sort(key=lambda candidate: candidate["page"])
+
+    return candidates
+
+
+def reconstruct_visual_lines(blocks):
+    """
+    Reconstruct visual lines from extracted PDF blocks.
+
+    This is an initial diagnostic implementation.
+    It preserves the original blocks and creates separate line records.
+    """
+
+    line_records = []
+
+    for block_index, block in enumerate(blocks):
+
+        for line in block["line_details"]:
+
+            x0, y0, x1, y1 = line["bbox"]
+
+            line_records.append(
+                {
+                    "block_index": block_index,
+                    "text": line["text"],
+                    "x0": x0,
+                    "y0": y0,
+                    "x1": x1,
+                    "y1": y1,
+                    "font_size": block["font_size"],
+                    "fonts": block["fonts"],
+                    "category": block["category"],
+                    "page": block["page"],
+                }
+            )
+
+    # Keep the original records separate from the reconstructed output.
+    line_records.sort(key=lambda line: (line["page"], line["y0"], line["x0"]))
+
+    # Diagnostic: find horizontally adjacent lines with similar vertical positions.
+    candidate_pairs = []
+
+    for i, left in enumerate(line_records):
+
+        for right in line_records[i + 1 :]:
+
+            if right["page"] != left["page"]:
+                break
+
+            # Only reconstruct fragments from separate original blocks.
+            if left["block_index"] == right["block_index"]:
+                continue
+
+            # Only compare fragments whose vertical positions overlap.
+            overlap = min(left["y1"], right["y1"]) - max(left["y0"], right["y0"])
+
+            if overlap <= 0:
+                continue
+
+            # Determine horizontal order and the gap between fragments.
+            if left["x1"] <= right["x0"]:
+                first, second = left, right
+            elif right["x1"] <= left["x0"]:
+                first, second = right, left
+            else:
+                continue
+
+            gap = second["x0"] - first["x1"]
+
+            if gap < 0 or gap > 15:
+                continue
+
+            centre_difference = abs(
+                (left["y0"] + left["y1"]) / 2 - (right["y0"] + right["y1"]) / 2
+            )
+
+            average_size = (left["font_size"] + right["font_size"]) / 2
+
+            relative_gap = gap / average_size if average_size else 0
+
+            size_difference = abs(left["font_size"] - right["font_size"])
+
+            # Apply provisional matching criteria for diagnostics.
+            if centre_difference > 4:
+                continue
+
+            if size_difference > 2:
+                continue
+
+            if relative_gap > 0.3 or gap > 4:
+                continue
+
+            # Avoid joining fragments that contain almost no readable text.
+            combined_text = first["text"] + second["text"]
+            alphanumeric_count = sum(character.isalnum() for character in combined_text)
+
+            if alphanumeric_count < 3:
+                continue
+
+            candidate_pairs.append(
+                {
+                    "page": left["page"],
+                    "first": first,
+                    "second": second,
+                    "gap": gap,
+                    "overlap": overlap,
+                    "centre_difference": centre_difference,
+                    "relative_gap": relative_gap,
+                    "size_difference": size_difference,
+                }
+            )
+
+    # Create reconstructed lines, merging only confirmed fragment pairs.
+    reconstructed_lines = []
+    consumed_lines = set()
+
+    # Map both fragments to their confirmed candidate pair.
+    pair_lookup = {}
+
+    for pair in candidate_pairs:
+        pair_lookup[id(pair["first"])] = pair
+        pair_lookup[id(pair["second"])] = pair
+
+    for line in line_records:
+
+        line_id = id(line)
+
+        # Skip fragments that have already been included in a merged line.
+        if line_id in consumed_lines:
+            continue
+
+        pair = pair_lookup.get(line_id)
+
+        if pair is not None:
+
+            first = pair["first"]
+            second = pair["second"]
+
+            # Mark both original fragments as consumed.
+            consumed_lines.add(id(first))
+            consumed_lines.add(id(second))
+
+            # Combine the original text without modifying either fragment.
+            combined_text = first["text"] + second["text"]
+
+            reconstructed_lines.append(
+                {
+                    "page": first["page"],
+                    "text": combined_text,
+                    "bbox": (
+                        min(first["x0"], second["x0"]),
+                        min(first["y0"], second["y0"]),
+                        max(first["x1"], second["x1"]),
+                        max(first["y1"], second["y1"]),
+                    ),
+                    "x0": min(first["x0"], second["x0"]),
+                    "y0": min(first["y0"], second["y0"]),
+                    "x1": max(first["x1"], second["x1"]),
+                    "y1": max(first["y1"], second["y1"]),
+                    "fragments": [first, second],
+                }
+            )
+
+        else:
+
+            # Preserve unmatched lines exactly as they were extracted.
+            reconstructed_lines.append(
+                {
+                    "page": line["page"],
+                    "text": line["text"],
+                    "bbox": (
+                        line["x0"],
+                        line["y0"],
+                        line["x1"],
+                        line["y1"],
+                    ),
+                    "x0": line["x0"],
+                    "y0": line["y0"],
+                    "x1": line["x1"],
+                    "y1": line["y1"],
+                    "fragments": [line],
+                }
+            )
+
+    # Restore visual reading order.
+    reconstructed_lines.sort(key=lambda line: (line["page"], line["y0"], line["x0"]))
+
+    return reconstructed_lines
+
+
+# extracts text and layout metadata from the pdf for structure analysis
+def extract_pdf(filename):
     document = pymupdf.open(filename)
+
+    extraction_start = time.perf_counter()
 
     extracted_blocks = []
 
     for page_index in range(len(document)):
+        print(
+            f"\rExtracting PDF: page {page_index + 1}/{len(document)}",
+            end="",
+            flush=True,
+        )
+        # uses dictionary extraction to retain font, size, and position
+        # information that plain text extraction would otherwise discard
         page_data = document[page_index].get_text("dict")
 
         if not isinstance(page_data, dict):
             continue
 
         for block in page_data["blocks"]:
+            # ignores image-only blocks here
+            # OCR for scanned pdfs is a separate step since they contain no extracted text
             if "lines" not in block:
                 continue
 
             block_lines = []
             block_font_sizes = []
             block_fonts = set()
+            block_spans = []
 
             for line in block["lines"]:
                 spans = line["spans"]
@@ -68,6 +385,19 @@ def main():
                     block_font_sizes.append(span["size"])
                     block_fonts.add(span["font"])
 
+                    # preserve span-level metadata
+                    # a single block can contain text with different font and sizes
+                    block_spans.append(
+                        {
+                            "text": span["text"],
+                            "font": span["font"],
+                            "size": span["size"],
+                            "bbox": span["bbox"],
+                            "flags": span["flags"],
+                            "color": span["color"],
+                        }
+                    )
+
             if not block_lines:
                 continue
 
@@ -75,63 +405,88 @@ def main():
 
             largest_size = max(block_font_sizes)
 
-            category = classify_line(" ".join(block_lines), largest_size, block_fonts)
+            category = classify_block(" ".join(block_lines), largest_size, block_fonts)
 
             # get block position on the page
             x0, y0, x1, y1 = block["bbox"]
 
             page_height = document[page_index].rect.height
 
-            # get page numbers/headers
+            # removes page furniture before structural analysis
+            # OCR can confuse digits with similar looking letters
+            # so this allows common substitutions when identifying page numbers
             if category == "body":
 
-                # checks that text contains only digits
-                # and is located near the bottom of the page
-                if block_text.strip().isdigit() and y0 > page_height - 80:
+                page_number_text = re.sub(r"\s+", "", block_text)
+
+                is_page_number_candidate = bool(
+                    re.fullmatch(
+                        r"[0-9Il|!uOoSsZz.]{1,5}",
+                        page_number_text,
+                        re.IGNORECASE,
+                    )
+                )
+
+                if (
+                    is_page_number_candidate
+                    and y0 > page_height - 80
+                    and largest_size <= 16
+                ):
                     category = "page_number"
 
-                # checks that text is located near the top of the page
+                # running headers near the top of the page are not book content
                 elif y1 < 70:
                     category = "running_header"
-
-                # catches other text near the bottom
-                elif y0 > page_height - 80:
-                    category = "publication_footer"
 
             block_data = {
                 "page": page_index + 1,
                 "text": block_text,
                 "lines": block_lines,
+                # keeps individual line positions so fragmented text can
+                # later be reconstructed in the original order
+                "line_details": [
+                    {
+                        "text": "".join(span["text"] for span in line["spans"])
+                        .replace("\x07", "")
+                        .strip(),
+                        "bbox": line["bbox"],
+                    }
+                    for line in block["lines"]
+                    if line["spans"]
+                    and "".join(span["text"] for span in line["spans"])
+                    .replace("\x07", "")
+                    .strip()
+                ],
                 "font_size": largest_size,
                 "category": category,
                 "fonts": sorted(block_fonts),
-                # contains coordinates for extracted blocks of text
                 "bbox": block["bbox"],
+                "spans": block_spans,
             }
 
             extracted_blocks.append(block_data)
 
+    extraction_time = time.perf_counter() - extraction_start
+    return document, extracted_blocks, extraction_time
+
+
+def analyze_structure(extracted_blocks, document):
     excluded_categories = {
         "page_number",
         "running_header",
         "publication_footer",
     }
-
-    content_blocks = []
-
-    for block in extracted_blocks:
-        if block["category"] not in excluded_categories:
-            content_blocks.append(block)
-
-    # organises blocks into chapters
+    content_blocks = [
+        block
+        for block in extracted_blocks
+        if block["category"] not in excluded_categories
+    ]
     chapters = []
     current_chapter = None
     collecting_title = False
 
     for block in content_blocks:
-
         if block["category"] == "chapter_label":
-
             if current_chapter:
                 current_chapter["title"] = " ".join(
                     " ".join(current_chapter["title_parts"]).split()
@@ -139,23 +494,18 @@ def main():
                 del current_chapter["title_parts"]
                 chapters.append(current_chapter)
 
-            chapter_number = block["text"].replace("CHAPTER", "").strip()
-
             current_chapter = {
-                "number": chapter_number,
+                "number": block["text"].replace("CHAPTER", "").strip(),
                 "title_parts": [],
                 "blocks": [],
             }
-
             collecting_title = True
             continue
 
         if current_chapter is not None:
-
             if collecting_title and block["category"] == "chapter_title":
                 current_chapter["title_parts"].append(block["text"])
                 continue
-
             collecting_title = False
             current_chapter["blocks"].append(block)
 
@@ -166,184 +516,79 @@ def main():
         del current_chapter["title_parts"]
         chapters.append(current_chapter)
 
-    # debugging
     for chapter in chapters:
-
-        if chapter["number"] == "11":
-
-            print("\nDEBUG: Chapter 11 block categories")
-
-            category_counts = {}
-
-            for block in chapter["blocks"]:
-                category = block["category"]
-                category_counts[category] = category_counts.get(category, 0) + 1
-
-            print(category_counts)
-
-            print("\nFirst 40 blocks:")
-
-            for block in chapter["blocks"][:40]:
-                print(block["category"], "|", repr(block["text"][:100]))
-
-    # organises chapters into sections/subsections
-    for chapter in chapters:
-
         chapter["intro_blocks"] = []
         chapter["sections"] = []
-
         current_section = None
         current_subsection = None
 
         for block in chapter["blocks"]:
-
             if block["category"] == "section_heading":
-
                 current_section = {
                     "heading": block,
                     "blocks": [],
                     "subsections": [],
                 }
-
                 chapter["sections"].append(current_section)
                 current_subsection = None
-
             elif block["category"] == "subheading":
-
                 if current_section is not None:
-
-                    current_subsection = {
-                        "heading": block,
-                        "blocks": [],
-                    }
-
+                    current_subsection = {"heading": block, "blocks": []}
                     current_section["subsections"].append(current_subsection)
-
                 else:
-                    # preserve subheadings
                     chapter["intro_blocks"].append(block)
-
+            elif current_subsection is not None:
+                current_subsection["blocks"].append(block)
+            elif current_section is not None:
+                current_section["blocks"].append(block)
             else:
-                if current_subsection is not None:
-                    current_subsection["blocks"].append(block)
+                chapter["intro_blocks"].append(block)
 
-                elif current_section is not None:
-                    current_section["blocks"].append(block)
-
-                else:
-                    chapter["intro_blocks"].append(block)
-
-    print("\nChapter organisation:")
-    print("Chapters found:", len(chapters))
-
-    for chapter in chapters:
-        print(
-            f"Chapter {chapter['number']}: "
-            f"{chapter['title']} | "
-            f"Content blocks: {len(chapter['blocks'])}"
-        )
-
-    print("\nSection organisation:")
-
-    for chapter in chapters:
-
-        print(f"\nChapter {chapter['number']}: {chapter['title']}")
-
-        print("Sections:", len(chapter["sections"]))
-
-        for section in chapter["sections"]:
-
-            print(
-                f"  {section['heading']['text']} "
-                f"| Content blocks: {len(section['blocks'])} "
-                f"| Subsections: {len(section['subsections'])}"
-            )
-
-            for subsection in section["subsections"]:
-
-                print(
-                    f"      {subsection['heading']['text']} "
-                    f"| Content blocks: {len(subsection['blocks'])}"
-                )
-
-    print("\nContent preparation:")
-    print("Original blocks:", len(extracted_blocks))
-    print("Content blocks:", len(content_blocks))
-    print("Removed page furniture:", len(extracted_blocks) - len(content_blocks))
-
-    print("\nCleaned content from physical page 310:")
+    canto_candidates = detect_canto_headings(extracted_blocks, document)
+    heading_blocks = {
+        id(candidate["block"]): candidate for candidate in canto_candidates
+    }
+    cantos = []
+    unassigned_blocks = []
+    current_canto = None
 
     for block in content_blocks:
-        if block["page"] == 310:
-            print(f"\nCategory: {block['category']}")
-            print(block["text"])
+        candidate = heading_blocks.get(id(block))
+        if candidate is not None:
+            current_canto = {
+                "number": candidate["number"],
+                "value": candidate["value"],
+                "type": candidate["type"],
+                "heading": block,
+                "blocks": [],
+            }
+            cantos.append(current_canto)
+        elif current_canto is None:
+            unassigned_blocks.append(block)
+        else:
+            current_canto["blocks"].append(block)
 
-    # Print extraction summary
-    heading_categories = {
-        "chapter_label",
-        "chapter_title",
-        "section_heading",
-        "subheading",
+    reconstructed_canto_lines = {
+        canto["number"]: reconstruct_visual_lines(canto["blocks"])
+        for canto in cantos
+    }
+    return {
+        "content_blocks": content_blocks,
+        "chapters": chapters,
+        "canto_candidates": canto_candidates,
+        "cantos": cantos,
+        "unassigned_blocks": unassigned_blocks,
+        "reconstructed_canto_lines": reconstructed_canto_lines,
     }
 
-    heading_count = sum(
-        1 for block in extracted_blocks if block["category"] in heading_categories
-    )
 
-    print("Number of pages:", len(document))
-    print("Number of extracted blocks:", len(extracted_blocks))
-    print("Number of heading candidates:", heading_count)
-
-    print("\nCode blocks from final page:")
-
-    for block in extracted_blocks:
-        if block["page"] == len(document):
-            print("\nCategory:", block["category"])
-            print("Fonts:", block["fonts"])
-            print("Text:", repr(block["text"]))
-
-    # inspecting fonts
-    inspect_page_index = len(document) - 1
-
-    page_data = document[inspect_page_index].get_text("dict")
-
-    print(f"\nFont inspection for page {inspect_page_index + 1}:")
-
-    if isinstance(page_data, dict):
-        for block_number, block in enumerate(page_data["blocks"]):
-
-            if "lines" not in block:
-                continue
-
-            block_lines = []
-            block_fonts = set()
-
-            for line in block["lines"]:
-                line_text = ""
-
-                for span in line["spans"]:
-                    line_text += span["text"]
-                    block_fonts.add(span["font"])
-
-                block_lines.append(line_text)
-
-            block_text = "\n".join(block_lines).strip()
-
-            if block_text:
-                print(f"\nBlock {block_number}")
-                print("Fonts:", ", ".join(sorted(block_fonts)))
-                print("Text:", repr(block_text))
-
-    sample_pages = [11, 310, 344]
-
-    for page_number in sample_pages:
-
-        print(f"\n--- Physical page {page_number} ---")
-
-        for block in extracted_blocks:
-            if block["page"] == page_number:
-                print(f"{block['category']} | " f"{block['text']!r}")
-
+def main():
+    filename = input("Enter PDF filename: ")
+    document, extracted_blocks, extraction_time = extract_pdf(filename)
+    structure = analyze_structure(extracted_blocks, document)
+    print(f"\nExtracted {len(extracted_blocks)} blocks from {len(document)} pages.")
+    print(f"Organised {len(structure['chapters'])} chapters and {len(structure['cantos'])} Cantos.")
+    print(f"PDF extraction completed in {extraction_time:.2f} seconds.")
     document.close()
 
 
