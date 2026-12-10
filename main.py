@@ -1,10 +1,12 @@
 import pymupdf
 import re
+import sys
 import time
 from pathlib import Path
 from statistics import median
 
 from epub_writer import default_epub_path, write_epub
+from azw3_writer import Azw3ExportError, write_azw3
 
 
 def classify_block(text, font_size, fonts):
@@ -827,6 +829,15 @@ def main():
     print(f"EPUB saved to {epub_path}.")
     document.close()
 
+    try:
+        azw3_path = write_azw3(epub_path)
+    except Azw3ExportError as error:
+        print(f"AZW3 export failed: {error}")
+        return 1
+
+    print(f"AZW3 saved to {azw3_path}.")
+    return 0
+
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
