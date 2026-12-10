@@ -3,6 +3,7 @@
 import argparse
 from dataclasses import dataclass, field
 from pathlib import Path
+import re
 import struct
 
 
@@ -25,6 +26,71 @@ def _uint(data, offset, size):
     return int.from_bytes(data[offset : offset + size], "big")
 
 
+def _decompress_palmdoc(data):
+    decoded = bytearray()
+    position = 0
+
+    while position < len(data):
+        value = data[position]
+        position += 1
+
+        if value == 0 or 9 <= value <= 0x7F:
+            decoded.append(value)
+        elif 1 <= value <= 8:
+            end = position + value
+            if end > len(data):
+                raise ValueError("literal run extends past the text record")
+            decoded.extend(data[position:end])
+            position = end
+        elif value <= 0xBF:
+            if position >= len(data):
+                raise ValueError("back-reference is missing its second byte")
+            pair = (value << 8) | data[position]
+            position += 1
+            distance = (pair >> 3) & 0x7FF
+            length = (pair & 0x07) + 3
+            if distance == 0 or distance > len(decoded):
+                raise ValueError("back-reference points before the text record")
+            for _ in range(length):
+                decoded.append(decoded[-distance])
+        else:
+            decoded.extend((0x20, value ^ 0x80))
+
+    return bytes(decoded)
+
+
+def _strip_text_record_trailers(record, flags):
+    trailing_size = 0
+    for bit in range(1, 16):
+        if not flags & (1 << bit):
+            continue
+        end = len(record) - trailing_size
+        value = 0
+        shift = 0
+        while end > 0 and shift < 35:
+            byte = record[end - 1]
+            end -= 1
+            value |= (byte & 0x7F) << shift
+            shift += 7
+            if byte & 0x80:
+                break
+        else:
+            raise ValueError("text-record trailer has an invalid length")
+        if value < shift // 7 or value > len(record) - trailing_size:
+            raise ValueError("text-record trailer length is outside the record")
+        trailing_size += value
+
+    if flags & 1:
+        indicator = len(record) - trailing_size - 1
+        if indicator < 0:
+            raise ValueError("multibyte overlap indicator is missing")
+        trailing_size += (record[indicator] & 0x03) + 1
+
+    if trailing_size > len(record):
+        raise ValueError("text-record trailers extend before the record")
+    return record[: len(record) - trailing_size]
+
+
 def _validate_index(records, index, label, errors):
     if index == 0xFFFFFFFF:
         errors.append(f"MOBI header is missing the {label} index pointer")
@@ -40,8 +106,12 @@ def _validate_index(records, index, label, errors):
     if header_length < 192 or header_length > len(record):
         errors.append(f"{label} INDX header length is invalid")
         return
+    if _uint(record, 12, 4) != 0:
+        errors.append(f"{label} INDX header record has an invalid record type")
     data_record_count = _uint(record, 24, 4)
-    if data_record_count < 1:
+    entry_count = _uint(record, 36, 4)
+    idxt_offset = _uint(record, 20, 4)
+    if data_record_count < 1 or entry_count < 1:
         errors.append(f"{label} INDX table has no data records")
         return
     if index + data_record_count >= len(records):
@@ -50,6 +120,39 @@ def _validate_index(records, index, label, errors):
     data_record = records[index + 1]
     if len(data_record) < 192 or data_record[:4] != b"INDX":
         errors.append(f"{label} INDX data record is missing")
+        return
+    if _uint(data_record, 12, 4) != 1:
+        errors.append(f"{label} INDX data record has an invalid record type")
+
+    if idxt_offset < header_length or idxt_offset + 4 > len(record):
+        errors.append(f"{label} INDX IDXT pointer is outside its header record")
+    elif record[idxt_offset : idxt_offset + 4] != b"IDXT":
+        errors.append(f"{label} INDX header has no IDXT table at its declared offset")
+
+    data_entry_count = _uint(data_record, 24, 4)
+    data_idxt_offset = _uint(data_record, 20, 4)
+    if data_entry_count != entry_count:
+        errors.append(f"{label} INDX entry counts do not match")
+    if (
+        data_idxt_offset < _uint(data_record, 4, 4)
+        or data_idxt_offset + 4 + data_entry_count * 2 > len(data_record)
+        or data_record[data_idxt_offset : data_idxt_offset + 4] != b"IDXT"
+    ):
+        errors.append(f"{label} INDX data IDXT table is invalid")
+        return
+
+    entry_offsets = [
+        _uint(data_record, data_idxt_offset + 4 + item * 2, 2)
+        for item in range(data_entry_count)
+    ]
+    if (
+        entry_offsets != sorted(set(entry_offsets))
+        or any(
+            offset < _uint(data_record, 4, 4) or offset >= data_idxt_offset
+            for offset in entry_offsets
+        )
+    ):
+        errors.append(f"{label} INDX entry offsets are invalid")
 
 
 def validate_azw3(path):
@@ -119,12 +222,71 @@ def validate_azw3(path):
         if uncompressed_size != text_length:
             report.errors.append("uncompressed text length does not match the PalmDOC header")
 
+    extra_data_flags = _uint(record0, 240, 4)
+    if extra_data_flags & ~0x07:
+        report.errors.append(
+            f"MOBI extra text-record flags contain unsupported bits: 0x{extra_data_flags:08x}"
+        )
+    elif compression == 2 and text_count + 1 <= record_count:
+        decoded_records = []
+        try:
+            for record in records[1 : text_count + 1]:
+                text_record = _strip_text_record_trailers(record, extra_data_flags)
+                decoded = _decompress_palmdoc(text_record)
+                if len(decoded) > record_size:
+                    raise ValueError("decoded text record exceeds the declared record size")
+                decoded_records.append(decoded)
+            decoded_text = b"".join(decoded_records)
+            if len(decoded_text) != text_length:
+                report.errors.append(
+                    "PalmDOC decoded text length does not match the MOBI header"
+                )
+            try:
+                decoded_text.decode("utf-8")
+            except UnicodeDecodeError:
+                report.errors.append("PalmDOC text records do not form valid UTF-8")
+            if re.search(rb"</?[A-Za-z][\w.-]*:[A-Za-z]", decoded_text):
+                report.errors.append(
+                    "KF8 text contains XML-prefixed tags that Kindle HTML cannot use"
+                )
+        except ValueError as error:
+            report.errors.append(f"PalmDOC text record is malformed: {error}")
+
+    for offset, expected in (
+        (224, 0xFFFFFFFF),
+        (228, 0),
+        (232, 0xFFFFFFFF),
+        (236, 0xFFFFFFFF),
+        (264, 0xFFFFFFFF),
+        (268, 0),
+        (272, 0xFFFFFFFF),
+        (276, 0),
+    ):
+        actual = _uint(record0, offset, 4)
+        if actual != expected:
+            report.errors.append(
+                f"MOBI reserved field at record-0 offset {offset} is "
+                f"0x{actual:08x}, expected 0x{expected:08x}"
+            )
+
     mobi_length = _uint(record0, 20, 4)
     version = _uint(record0, 36, 4)
     if mobi_length < 264 or 16 + mobi_length > len(record0):
         report.errors.append("MOBI header length is invalid for KF8")
     if version != 8:
         report.errors.append(f"MOBI file version is {version}, expected KF8 version 8")
+
+    full_name_offset = _uint(record0, 84, 4)
+    full_name_length = _uint(record0, 88, 4)
+    if full_name_offset % 4:
+        report.errors.append("MOBI full-name offset is not aligned to a 4-byte boundary")
+    if full_name_offset + full_name_length > len(record0):
+        report.errors.append("MOBI full-name range extends past record 0")
+    elif full_name_length:
+        try:
+            record0[full_name_offset : full_name_offset + full_name_length].decode("utf-8")
+        except UnicodeDecodeError:
+            report.errors.append("MOBI full name is not valid UTF-8")
 
     first_non_text = _uint(record0, 80, 4)
     if first_non_text < text_count + 1 or first_non_text >= record_count:
@@ -162,14 +324,32 @@ def validate_azw3(path):
                     report.errors.append("FDST flow ranges exceed the text stream")
                 if any(start > end for start, end in ranges):
                     report.errors.append("FDST contains a reversed flow range")
+                if fdst_count != flow_count:
+                    report.errors.append("FDST flow count does not match the MOBI header")
+                if any(
+                    ranges[index][1] != ranges[index + 1][0]
+                    for index in range(len(ranges) - 1)
+                ):
+                    report.errors.append("FDST flow ranges are not contiguous")
+                if ranges[-1][1] != text_length:
+                    report.errors.append("FDST flows do not cover the complete text stream")
 
-    if len(mobi) >= 240:
-        fragment_index = _uint(record0, 244, 4)
-        skeleton_index = _uint(record0, 248, 4)
+    if len(mobi) >= 248:
+        fragment_index = _uint(record0, 248, 4)
+        skeleton_index = _uint(record0, 252, 4)
         _validate_index(records, fragment_index, "fragment", report.errors)
         _validate_index(records, skeleton_index, "skeleton", report.errors)
     else:
         report.errors.append("MOBI header is too short to contain KF8 indexes")
+
+    for label, offset in (("NCX", 244), ("guide", 260)):
+        index = _uint(record0, offset, 4)
+        if index == 0xFFFFFFFF:
+            continue
+        if index >= record_count or records[index][:4] != b"INDX":
+            report.errors.append(f"{label} index pointer is invalid")
+        else:
+            _validate_index(records, index, label, report.errors)
 
     exth_flags = _uint(record0, 128, 4)
     if exth_flags & 0x40:
