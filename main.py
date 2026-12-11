@@ -161,6 +161,282 @@ def detect_canto_headings(extracted_blocks, document):
     return candidates
 
 
+_CHAPTER_WORD_NUMBERS = {
+    "ONE": 1,
+    "TWO": 2,
+    "THREE": 3,
+    "FOUR": 4,
+    "FIVE": 5,
+    "SIX": 6,
+    "SEVEN": 7,
+    "EIGHT": 8,
+    "NINE": 9,
+    "TEN": 10,
+    "ELEVEN": 11,
+    "TWELVE": 12,
+    "THIRTEEN": 13,
+    "FOURTEEN": 14,
+    "FIFTEEN": 15,
+    "SIXTEEN": 16,
+    "SEVENTEEN": 17,
+    "EIGHTEEN": 18,
+    "NINETEEN": 19,
+    "TWENTY": 20,
+    "TWENTY-ONE": 21,
+    "TWENTY-TWO": 22,
+    "TWENTY-THREE": 23,
+    "TWENTY-FOUR": 24,
+    "TWENTY-FIVE": 25,
+    "TWENTY-SIX": 26,
+    "TWENTY-SEVEN": 27,
+    "TWENTY-EIGHT": 28,
+    "TWENTY-NINE": 29,
+    "THIRTY": 30,
+}
+
+
+def _chapter_marker_value(text):
+    marker = " ".join(text.upper().strip().split()).rstrip(".:")
+    if marker in _CHAPTER_WORD_NUMBERS:
+        return "word", marker, _CHAPTER_WORD_NUMBERS[marker]
+
+    if re.fullmatch(r"[IVXLCDM]+", marker) and is_valid_roman_numeral(marker):
+        return "roman", marker, roman_numeral_to_int(marker)
+
+    if re.fullmatch(r"\d{1,3}", marker):
+        value = int(marker)
+        if value > 0:
+            return "arabic", marker, value
+
+    return None
+
+
+def detect_fiction_chapter_headings(extracted_blocks, document):
+    candidates = []
+    page_heights = {}
+
+    for block in extracted_blocks:
+        if block["category"] in {"image", "page_number"}:
+            continue
+
+        lines = block.get("lines") or block.get("text", "").splitlines()
+        if not lines:
+            continue
+
+        parsed = _chapter_marker_value(lines[0].strip())
+        if parsed is None:
+            continue
+
+        kind, label, value = parsed
+        if any(
+            (line_marker := _chapter_marker_value(line.strip())) is not None
+            and line_marker[0] == kind
+            and (kind != "roman" or len(line_marker[1]) > 1)
+            for line in lines[1:]
+        ):
+            continue
+
+        page_number = block["page"]
+        if page_number not in page_heights:
+            page_heights[page_number] = document[page_number - 1].rect.height
+
+        line_details = block.get("line_details", [])
+        marker_detail = line_details[0] if line_details else None
+        marker_bbox = marker_detail["bbox"] if marker_detail else block["bbox"]
+        if marker_bbox[1] / page_heights[page_number] > 0.22:
+            continue
+
+        marker_size = max(
+            (
+                span["size"]
+                for span in block.get("spans", [])
+                if abs(span["bbox"][1] - marker_bbox[1]) <= 2
+            ),
+            default=block["font_size"],
+        )
+        if marker_size < 12:
+            continue
+
+        candidates.append(
+            {
+                "block": block,
+                "kind": kind,
+                "label": label,
+                "value": value,
+                "page": page_number,
+            }
+        )
+
+    page_counts = {}
+    for candidate in candidates:
+        key = candidate["kind"], candidate["page"]
+        page_counts[key] = page_counts.get(key, 0) + 1
+    candidates = [
+        candidate
+        for candidate in candidates
+        if page_counts[(candidate["kind"], candidate["page"])] == 1
+    ]
+
+    best_sequence = []
+    for kind in ("word", "roman", "arabic"):
+        group = sorted(
+            (candidate for candidate in candidates if candidate["kind"] == kind),
+            key=lambda candidate: candidate["page"],
+        )
+        paths = []
+        for index, candidate in enumerate(group):
+            options = [[candidate]]
+            for previous_index in range(index):
+                previous = group[previous_index]
+                if previous["value"] >= candidate["value"]:
+                    continue
+                options.append(paths[previous_index] + [candidate])
+            paths.append(
+                max(
+                    options,
+                    key=lambda path: (
+                        len(path),
+                        path[0]["value"] == 1,
+                        sum(
+                            path[item]["value"] == path[item - 1]["value"] + 1
+                            for item in range(1, len(path))
+                        ),
+                        -path[0]["page"],
+                    ),
+                )
+            )
+        if paths:
+            sequence = max(
+                paths,
+                key=lambda path: (
+                    len(path),
+                    path[0]["value"] == 1,
+                    sum(
+                        path[item]["value"] == path[item - 1]["value"] + 1
+                        for item in range(1, len(path))
+                    ),
+                    -path[0]["page"],
+                ),
+            )
+            if len(sequence) > len(best_sequence):
+                best_sequence = sequence
+
+    return best_sequence if len(best_sequence) >= 3 else []
+
+
+def _merge_drop_cap(fragment_block, following_block, fragment_detail):
+    fragment = fragment_detail["text"].strip()
+    following_lines = following_block.get("lines", [])
+    following_details = following_block.get("line_details", [])
+    if (
+        len(fragment) != 1
+        or not fragment.isalpha()
+        or not fragment.isupper()
+        or not following_lines
+        or not following_details
+    ):
+        return False
+
+    following_detail = following_details[0]
+    fragment_bbox = fragment_detail["bbox"]
+    following_bbox = following_detail["bbox"]
+    gap = following_bbox[0] - fragment_bbox[2]
+    overlap = min(fragment_bbox[3], following_bbox[3]) - max(
+        fragment_bbox[1], following_bbox[1]
+    )
+    following_text = following_lines[0].lstrip()
+    if (
+        following_block["page"] != fragment_block["page"]
+        or gap < 0
+        or gap > 5
+        or overlap <= 0
+        or not following_text
+        or not following_text[0].isalpha()
+        or not following_text[0].isupper()
+    ):
+        return False
+
+    following_block["lines"] = [fragment + following_text] + following_lines[1:]
+    following_block["text"] = "\n".join(following_block["lines"])
+    following_block["line_details"] = [
+        {
+            "text": fragment + following_detail["text"].lstrip(),
+            "bbox": (
+                min(fragment_bbox[0], following_bbox[0]),
+                min(fragment_bbox[1], following_bbox[1]),
+                max(fragment_bbox[2], following_bbox[2]),
+                max(fragment_bbox[3], following_bbox[3]),
+            ),
+        },
+        *following_details[1:],
+    ]
+    return True
+
+
+def _prepare_fiction_chapter_blocks(content_blocks, headings):
+    if not headings:
+        return content_blocks
+
+    headings_by_block = {id(item["block"]): item for item in headings}
+    result = []
+    skip_ids = set()
+
+    for index, block in enumerate(content_blocks):
+        if id(block) in skip_ids:
+            continue
+        heading = headings_by_block.get(id(block))
+        if heading is None:
+            result.append(block)
+            continue
+
+        chapter_label = dict(block)
+        chapter_label.update(
+            {
+                "text": f"CHAPTER {heading['label']}",
+                "lines": [f"CHAPTER {heading['label']}"],
+                "category": "chapter_label",
+            }
+        )
+        result.append(chapter_label)
+
+        lines = block.get("lines", [])[1:]
+        details = block.get("line_details", [])[1:]
+        if not lines:
+            continue
+
+        remainder = dict(block)
+        remainder.update(
+            {
+                "text": "\n".join(lines),
+                "lines": lines,
+                "line_details": details,
+                "category": "body",
+            }
+        )
+
+        following_index = index + 1
+        if (
+            len(lines) == 1
+            and len(details) == 1
+            and following_index < len(content_blocks)
+            and id(content_blocks[following_index]) not in headings_by_block
+        ):
+            following_original = content_blocks[following_index]
+            following = dict(following_original)
+            following["lines"] = list(following_original.get("lines", []))
+            following["line_details"] = [
+                dict(item) for item in following_original.get("line_details", [])
+            ]
+            if _merge_drop_cap(remainder, following, details[0]):
+                skip_ids.add(id(following_original))
+                result.append(following)
+                continue
+
+        result.append(remainder)
+
+    return result
+
+
 def reconstruct_visual_lines(blocks):
     """
     Reconstruct visual lines from extracted PDF blocks.
@@ -693,11 +969,27 @@ def analyze_structure(extracted_blocks, document):
         "running_header",
         "publication_footer",
     }
+    canto_candidates = detect_canto_headings(extracted_blocks, document)
+    fiction_headings = []
+    if not canto_candidates and not any(
+        block["category"] == "chapter_label" for block in extracted_blocks
+    ):
+        fiction_headings = detect_fiction_chapter_headings(
+            extracted_blocks, document
+        )
+
+    fiction_heading_ids = {id(item["block"]) for item in fiction_headings}
     content_blocks = [
         block
         for block in extracted_blocks
         if block["category"] not in excluded_categories
+        or id(block) in fiction_heading_ids
     ]
+    if fiction_headings:
+        content_blocks = _prepare_fiction_chapter_blocks(
+            content_blocks, fiction_headings
+        )
+
     chapters = []
     current_chapter = None
     collecting_title = False
@@ -761,7 +1053,6 @@ def analyze_structure(extracted_blocks, document):
             else:
                 chapter["intro_blocks"].append(block)
 
-    canto_candidates = detect_canto_headings(extracted_blocks, document)
     heading_blocks = {
         id(candidate["block"]): candidate for candidate in canto_candidates
     }
