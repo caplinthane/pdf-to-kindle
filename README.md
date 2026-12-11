@@ -92,3 +92,13 @@ pdf-to-kindle-diagnostics path/to/book.pdf
 ## Project status
 
 This project is under active development. PDF layouts vary widely, so conversion results can require review, especially for complex poetry layouts, scanned pages, and Kindle device compatibility.
+
+## License
+
+Copyright (C) 2026 caplinthane.
+
+This project is licensed under AGPL-3.0-only. See [LICENSE](LICENSE). Third-party dependencies retain their own licenses.
+
+## Security
+
+Report vulnerabilities privately through GitHub's **Security → Report a vulnerability**. See [SECURITY.md](SECURITY.md).
