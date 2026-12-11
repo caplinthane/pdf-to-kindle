@@ -7,4 +7,9 @@ output/
 poetry.pdf
 test_pdfs
 output.txt
+build/
+dist/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
 =

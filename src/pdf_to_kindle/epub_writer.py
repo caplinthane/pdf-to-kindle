@@ -8,6 +8,19 @@ from uuid import uuid4
 from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
 
+def _escape_xml(value):
+    text = str(value)
+    valid_text = "".join(
+        character
+        for character in text
+        if ord(character) in {0x09, 0x0A, 0x0D}
+        or 0x20 <= ord(character) <= 0xD7FF
+        or 0xE000 <= ord(character) <= 0xFFFD
+        or 0x10000 <= ord(character) <= 0x10FFFF
+    )
+    return escape(valid_text)
+
+
 def default_epub_path(pdf_filename):
     """Choose a non-overwriting EPUB path inside the generated output folder."""
     output_directory = Path("output")
@@ -29,13 +42,13 @@ def _render_image(block, image_paths):
     source = image_paths.get(id(block))
     if not source:
         return ""
-    alt = escape(block.get("alt", "Illustration"))
+    alt = _escape_xml(block.get("alt", "Illustration"))
     dimensions = ""
     if block.get("width") and block.get("height"):
         dimensions = f' width="{block["width"]}" height="{block["height"]}"'
     return (
         '<figure class="illustration">'
-        f'<img src="{escape(source)}" alt="{alt}"{dimensions} />'
+        f'<img src="{_escape_xml(source)}" alt="{alt}"{dimensions} />'
         "</figure>"
     )
 
@@ -45,7 +58,7 @@ def _render_block(block, image_paths):
         return _render_image(block, image_paths)
     lines = block.get("lines") or block.get("text", "").splitlines()
     text = " ".join(line.strip() for line in lines if line.strip())
-    return f"<p>{escape(text)}</p>" if text else ""
+    return f"<p>{_escape_xml(text)}</p>" if text else ""
 
 
 def _render_blocks(blocks, image_paths):
@@ -57,7 +70,7 @@ def _render_canto(canto, image_paths):
     if not heading_text:
         heading_text = f"Canto {canto['number']}"
 
-    body = [f"<h1>{escape(heading_text)}</h1>"]
+    body = [f"<h1>{_escape_xml(heading_text)}</h1>"]
     stanzas = canto.get("stanzas", [])
 
     if stanzas:
@@ -121,7 +134,7 @@ def _render_canto(canto, image_paths):
                 if line["text"].strip()
             )
             if row_text:
-                current_stanza_rows.append(escape(row_text))
+                current_stanza_rows.append(_escape_xml(row_text))
 
         append_stanza()
     else:
@@ -134,9 +147,9 @@ def _render_chapter(chapter, index, image_paths):
     chapter_number = chapter.get("number", str(index))
     heading = f"Chapter {chapter_number}".strip()
     title = chapter.get("title", "").strip()
-    body = [f"<h1>{escape(heading)}</h1>"]
+    body = [f"<h1>{_escape_xml(heading)}</h1>"]
     if title:
-        body.append(f"<h2>{escape(title)}</h2>")
+        body.append(f"<h2>{_escape_xml(title)}</h2>")
 
     body.append(_render_blocks(chapter.get("intro_blocks", []), image_paths))
     for section in chapter.get("sections", []):
@@ -167,7 +180,7 @@ def _render_chapter(chapter, index, image_paths):
 
             text = block.get("text", "").strip()
             if text:
-                body.append(f"<{element}>{escape(text)}</{element}>")
+                body.append(f"<{element}>{_escape_xml(text)}</{element}>")
 
     return "\n".join(part for part in body if part)
 
@@ -231,7 +244,7 @@ def _xhtml_document(title, body, stylesheet=True):
 <html xmlns="http://www.w3.org/1999/xhtml"
       xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="en" lang="en">
 <head>
-  <title>{escape(title)}</title>
+  <title>{_escape_xml(title)}</title>
   <meta charset="utf-8" />
   {stylesheet_link}
 </head>
@@ -246,7 +259,7 @@ def _navigation_document(sections):
     items = []
     for index, (title, _) in enumerate(sections, start=1):
         items.append(
-            f'<li><a href="content.xhtml#section-{index}">{escape(title)}</a></li>'
+            f'<li><a href="content.xhtml#section-{index}">{_escape_xml(title)}</a></li>'
         )
     body = (
         '<nav epub:type="toc" id="toc">'
@@ -267,14 +280,14 @@ def _content_document(sections):
 def _package_document(title, creator, identifier, images):
     modified = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     creator_item = (
-        f"<dc:creator>{escape(creator)}</dc:creator>" if creator else ""
+        f"<dc:creator>{_escape_xml(creator)}</dc:creator>" if creator else ""
     )
     image_items = []
     for asset_path, image in images.items():
         asset_id = Path(asset_path).stem
         cover_property = ' properties="cover-image"' if image["is_cover"] else ""
         image_items.append(
-            f'<item id="{asset_id}" href="{escape(asset_path)}" '
+            f'<item id="{asset_id}" href="{_escape_xml(asset_path)}" '
             f'media-type="{image["media_type"]}"{cover_property} />'
         )
     image_manifest = "\n    ".join(image_items)
@@ -283,7 +296,7 @@ def _package_document(title, creator, identifier, images):
          unique-identifier="book-id" xml:lang="en">
   <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
     <dc:identifier id="book-id">urn:uuid:{identifier}</dc:identifier>
-    <dc:title>{escape(title)}</dc:title>
+    <dc:title>{_escape_xml(title)}</dc:title>
     {creator_item}
     <dc:language>en</dc:language>
     <meta property="dcterms:modified">{modified}</meta>

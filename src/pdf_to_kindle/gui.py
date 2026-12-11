@@ -22,7 +22,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from .converter import convert_pdf
+from .converter import convert_pdf, create_book_output_directory
 
 
 PURPLE = "#8b43ff"
@@ -35,28 +35,54 @@ MUTED = "#a6a1b0"
 class ConversionWorker(QThread):
     progress = pyqtSignal(int, str)
     completed = pyqtSignal(object)
-    failed = pyqtSignal(str)
 
-    def __init__(self, pdf_path, output_directory, create_epub, create_azw3):
+    def __init__(self, pdf_paths, output_root, create_epub, create_azw3):
         super().__init__()
-        self.pdf_path = pdf_path
-        self.output_directory = output_directory
+        self.pdf_paths = [Path(path) for path in pdf_paths]
+        self.output_root = output_root
         self.create_epub = create_epub
         self.create_azw3 = create_azw3
 
     def run(self):
-        try:
-            result = convert_pdf(
-                self.pdf_path,
-                self.output_directory,
-                create_epub=self.create_epub,
-                create_azw3=self.create_azw3,
-                progress_callback=self.progress.emit,
-            )
-        except Exception as error:
-            self.failed.emit(str(error))
-        else:
-            self.completed.emit(result)
+        total = len(self.pdf_paths)
+        reserved_names = set()
+        summary = {
+            "successes": [],
+            "failures": [],
+            "output_root": self.output_root,
+        }
+
+        for index, pdf_path in enumerate(self.pdf_paths):
+            label = f"{index + 1}/{total}: {pdf_path.name}"
+            self.progress.emit(round(index * 100 / total), f"Preparing {label}…")
+
+            def report_progress(percent, message, index=index, label=label):
+                self.progress.emit(
+                    round((index * 100 + percent) / total),
+                    f"{label} — {message}",
+                )
+
+            try:
+                book_output = create_book_output_directory(
+                    pdf_path, self.output_root, reserved_names
+                )
+                convert_pdf(
+                    pdf_path,
+                    book_output,
+                    create_epub=self.create_epub,
+                    create_azw3=self.create_azw3,
+                    progress_callback=report_progress,
+                )
+            except Exception as error:
+                summary["failures"].append(
+                    {"source": str(pdf_path), "error": str(error)}
+                )
+            else:
+                summary["successes"].append(pdf_path.name)
+
+        success_count = len(summary["successes"])
+        self.progress.emit(100, f"Finished {success_count} of {total} PDFs.")
+        self.completed.emit(summary)
 
 
 class CatLogo(QWidget):
@@ -152,9 +178,9 @@ class BrandTitle(QWidget):
 
 
 class ConversionOptionsDialog(QDialog):
-    def __init__(self, pdf_path, parent=None):
+    def __init__(self, pdf_paths, parent=None):
         super().__init__(parent)
-        self.pdf_path = Path(pdf_path)
+        self.pdf_paths = [Path(path) for path in pdf_paths]
         self.setWindowTitle("Conversion options")
         self.setModal(True)
         self.setMinimumWidth(460)
@@ -167,10 +193,17 @@ class ConversionOptionsDialog(QDialog):
         heading.setObjectName("dialogHeading")
         layout.addWidget(heading)
 
-        filename = QLabel(self.pdf_path.name)
-        filename.setObjectName("mutedText")
-        filename.setWordWrap(True)
-        layout.addWidget(filename)
+        count = len(self.pdf_paths)
+        selection_label = QLabel(f"{count} PDF{'s' if count != 1 else ''} selected")
+        selection_label.setObjectName("mutedText")
+        layout.addWidget(selection_label)
+        selected_names = [path.name for path in self.pdf_paths[:5]]
+        if count > 5:
+            selected_names.append(f"…and {count - 5} more")
+        filenames = QLabel("\n".join(selected_names))
+        filenames.setObjectName("mutedText")
+        filenames.setWordWrap(True)
+        layout.addWidget(filenames)
 
         output_label = QLabel("Save to")
         layout.addWidget(output_label)
@@ -255,7 +288,7 @@ class KindleConverterWindow(QMainWindow):
         shell_layout.addWidget(CatLogo())
         shell_layout.addStretch(1)
 
-        self.status_label = QLabel("Choose a PDF to get started.")
+        self.status_label = QLabel("Choose one or more PDFs to get started.")
         self.status_label.setObjectName("statusText")
         self.status_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.status_label.setWordWrap(True)
@@ -275,43 +308,42 @@ class KindleConverterWindow(QMainWindow):
 
         self.convert_button = QPushButton("CONVERT   ↓")
         self.convert_button.setObjectName("primaryButton")
-        self.convert_button.clicked.connect(self._choose_pdf)
+        self.convert_button.clicked.connect(self._choose_pdfs)
         shell_layout.addWidget(self.convert_button)
 
         self.setCentralWidget(shell)
         self.setStyleSheet(APP_STYLESHEET)
 
-    def _choose_pdf(self):
-        pdf_path, _ = QFileDialog.getOpenFileName(
+    def _choose_pdfs(self):
+        pdf_paths, _ = QFileDialog.getOpenFileNames(
             self,
-            "Choose a PDF",
+            "Choose PDFs",
             "",
-            "PDF files (*.pdf);;All files (*)",
+            "PDF files (*.pdf)",
         )
-        if not pdf_path:
+        if not pdf_paths:
             return
 
-        dialog = ConversionOptionsDialog(pdf_path, self)
+        dialog = ConversionOptionsDialog(pdf_paths, self)
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
 
         output_directory, create_epub, create_azw3 = dialog.options()
         self._start_conversion(
-            pdf_path, output_directory, create_epub, create_azw3
+            pdf_paths, output_directory, create_epub, create_azw3
         )
 
-    def _start_conversion(self, pdf_path, output_directory, create_epub, create_azw3):
+    def _start_conversion(self, pdf_paths, output_directory, create_epub, create_azw3):
         self.convert_button.setEnabled(False)
         self.progress_bar.setValue(0)
         self.error_label.clear()
         self.status_label.setText("Starting conversion…")
 
         self.worker = ConversionWorker(
-            pdf_path, output_directory, create_epub, create_azw3
+            pdf_paths, output_directory, create_epub, create_azw3
         )
         self.worker.progress.connect(self._show_progress)
         self.worker.completed.connect(self._show_complete)
-        self.worker.failed.connect(self._show_error)
         self.worker.finished.connect(self._finish_worker)
         self.worker.start()
 
@@ -320,13 +352,20 @@ class KindleConverterWindow(QMainWindow):
         self.status_label.setText(message)
 
     def _show_complete(self, result):
-        paths = "\n".join(str(path) for path in result["paths"].values())
-        self.status_label.setText(f"Done. Saved:\n{paths}")
+        successes = result["successes"]
+        failures = result["failures"]
+        total = len(successes) + len(failures)
+        self.status_label.setText(
+            f"Finished: {len(successes)} of {total} PDFs converted.\n"
+            f"Output folder: {result['output_root']}"
+        )
+        self.error_label.setText(
+            "\n".join(
+                f"{failure['source']}: {failure['error']}"
+                for failure in failures
+            )
+        )
         self.progress_bar.setValue(100)
-
-    def _show_error(self, message):
-        self.error_label.setText(message)
-        self.status_label.setText("Conversion failed.")
 
     def _finish_worker(self):
         self.convert_button.setEnabled(True)

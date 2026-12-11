@@ -1,10 +1,12 @@
 # PDF to Kindle
 
-Converts fiction/poetry PDFs into EPUB and AZW3 files for Kindles. The desktop app lets you choose a PDF and select the output formats.
+Converts fiction and poetry PDFs into EPUB and AZW3 files for Kindle. The desktop app lets you select one or more PDFs and choose the output formats.
 
 ## Features
 
-- PyQt desktop app for choosing a PDF, output folder, and EPUB or AZW3 formats
+- PyQt desktop app for selecting one or more PDFs, output folder, and EPUB or AZW3 formats
+- Sequential bulk conversion with per-file progress and errors
+- Separate output subfolder for each PDF, with safe names and collision handling
 - PDF text and structure analysis for chapters, poetry lines, and stanzas
 - Preservation of embedded illustrations when they are separate from scanned page images
 - Built-in Python AZW3 exporter, with structural validation of generated files
@@ -48,7 +50,16 @@ You can also start it as a Python module:
 python -m pdf_to_kindle
 ```
 
-Choose a PDF, select an output folder and one or both output formats, then start the conversion. Existing output files are kept; the app adds a number to the new filename when needed.
+Choose one or more PDFs, select an output folder and one or both output formats, then start the conversion. The app converts the PDFs in order, reports progress for the current file, and continues if one fails. Each PDF is saved in its own subfolder under the output folder. If a book folder or output filename already exists, a number is added to avoid overwriting it.
+
+For example, converting `ice.pdf` into both formats creates:
+
+```text
+output/
+└── ice/
+    ├── ice.epub
+    └── ice.azw3
+```
 
 ## Command line
 
