@@ -2,7 +2,7 @@
   <img src="assets/cat-logo.svg" alt="PDF to Kindle cat logo" width="170">
   <h1>PDF to Kindle</h1>
   <p>Turn fiction and poetry PDFs into EPUB and AZW3 ebooks.</p>
-  <p><strong>Desktop app · Batch conversion · Linux and Windows</strong></p>
+  <p><strong>Desktop app / Batch conversion / Linux and Windows</strong></p>
 </div>
 
 PDF to Kindle analyzes a PDF's text and layout, then creates EPUB and/or AZW3 files. It is designed for novels, poetry, and other text-focused books.
