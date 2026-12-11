@@ -5,9 +5,9 @@ import time
 from pathlib import Path
 from statistics import median
 
-from epub_writer import default_epub_path, write_epub
-from azw3_writer import Azw3ExportError, write_azw3
-from azw3_validation import validate_azw3
+from .azw3_writer import Azw3ExportError, write_azw3
+from .azw3_validation import validate_azw3
+from .epub_writer import default_epub_path, write_epub
 
 
 def classify_block(text, font_size, fonts):

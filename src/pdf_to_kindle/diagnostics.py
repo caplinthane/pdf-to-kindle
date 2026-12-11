@@ -1,11 +1,11 @@
-"""Exploratory PDF diagnostics. Run with: python diagnostics.py [PDF path]."""
+"""Exploratory PDF diagnostics for inspecting extraction and stanza layout."""
 
 import sys
 from statistics import median
 from PIL import Image
 from io import BytesIO
 
-from main import (
+from .main import (
     classify_block,
     detect_canto_headings,
     extract_pdf,
@@ -1749,6 +1749,11 @@ def run_diagnostics(filename):
 
 
 
-if __name__ == "__main__":
+def run_diagnostics_cli():
     pdf_path = sys.argv[1] if len(sys.argv) > 1 else input("Enter PDF filename: ")
     run_diagnostics(pdf_path)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(run_diagnostics_cli())

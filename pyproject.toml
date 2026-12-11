@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pdf-to-kindle"
+version = "0.1.0"
+description = "Convert fiction and poetry PDFs into EPUB and AZW3 books."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "PyMuPDF>=1.24",
+    "PyQt6>=6.6",
+    "Pillow>=10",
+]
+
+[project.gui-scripts]
+pdf-to-kindle = "pdf_to_kindle.gui:main"
+
+[project.scripts]
+pdf-to-kindle-cli = "pdf_to_kindle.main:main"
+pdf-to-kindle-check-azw3 = "pdf_to_kindle.azw3_validation:main"
+pdf-to-kindle-diagnostics = "pdf_to_kindle.diagnostics:run_diagnostics_cli"
+
+[tool.setuptools.packages.find]
+where = ["src"]
