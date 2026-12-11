@@ -1,26 +1,26 @@
-# PDF to Kindle
+<div align="center">
+  <img src="assets/cat-logo.svg" alt="PDF to Kindle cat logo" width="170">
+  <h1>PDF to Kindle</h1>
+  <p>Turn fiction and poetry PDFs into EPUB and AZW3 ebooks.</p>
+  <p><strong>Desktop app · Batch conversion · Linux and Windows</strong></p>
+</div>
 
-Converts fiction and poetry PDFs into EPUB and AZW3 files for Kindle. The desktop app lets you select one or more PDFs and choose the output formats.
+PDF to Kindle analyzes a PDF's text and layout, then creates EPUB and/or AZW3 files. It is designed for novels, poetry, and other text-focused books.
 
 ## Features
 
-- PyQt desktop app for selecting one or more PDFs, output folder, and EPUB or AZW3 formats
-- Sequential bulk conversion with per-file progress and errors
-- Separate output subfolder for each PDF, with safe names and collision handling
-- PDF text and structure analysis for chapters, poetry lines, and stanzas
-- Preservation of embedded illustrations when they are separate from scanned page images
-- Built-in Python AZW3 exporter, with structural validation of generated files
-
-## Requirements
-
-- Python 3.10 or newer
-- Linux or Windows
+- Convert one PDF or a batch of PDFs from the PyQt desktop app.
+- Choose EPUB, AZW3, or both formats and select an output folder.
+- Track conversion progress and see which files need attention.
+- Save each book in a separate, safely named folder without overwriting existing output.
+- Detect chapter and poetry structure, and preserve eligible embedded illustrations.
+- Create AZW3 with the project's Python writer and check its file structure.
 
 ## Install
 
-From the project directory, create and activate a virtual environment, then install the app and dependencies:
+Requires Python 3.10 or newer.
 
-**Linux**
+### Linux
 
 ```bash
 python3 -m venv .venv
@@ -28,7 +28,7 @@ source .venv/bin/activate
 python -m pip install -e .
 ```
 
-**Windows PowerShell**
+### Windows PowerShell
 
 ```powershell
 py -3 -m venv .venv
@@ -38,21 +38,21 @@ python -m pip install -e .
 
 ## Use the desktop app
 
-Start the app with:
+Start the app:
 
 ```bash
 pdf-to-kindle
 ```
 
-You can also start it as a Python module:
+Or run it as a module:
 
 ```bash
 python -m pdf_to_kindle
 ```
 
-Choose one or more PDFs, select an output folder and one or both output formats, then start the conversion. The app converts the PDFs in order, reports progress for the current file, and continues if one fails. Each PDF is saved in its own subfolder under the output folder. If a book folder or output filename already exists, a number is added to avoid overwriting it.
+Select one or more PDFs, choose the formats and output folder, then start conversion. The app processes files in order, reports progress, and continues after an individual file fails.
 
-For example, converting `ice.pdf` into both formats creates:
+Each input gets its own output folder. For example, converting `ice.pdf` to both formats creates:
 
 ```text
 output/
@@ -63,27 +63,21 @@ output/
 
 ## Command line
 
-Run the interactive converter with:
+Run the interactive converter:
 
 ```bash
 pdf-to-kindle-cli
 ```
 
-AZW3 export uses the project’s own Python writer. The EPUB is created first and remains available if AZW3 export fails.
-
-To check the structure of an AZW3 file:
+Check an AZW3 file's structure:
 
 ```bash
 pdf-to-kindle-check-azw3 output/book.azw3
 ```
 
-This checks the Palm database, KF8 indexes, and text records. It does not guarantee that a file will open on every Kindle model; device compatibility should be confirmed on the target Kindle.
+This checks the Palm database, KF8 indexes, and text records. It cannot guarantee compatibility with every Kindle model; verify the file on your target device.
 
-## Development
-
-The application is organized as a Python package in `src/pdf_to_kindle/`. The GUI, conversion pipeline, EPUB and AZW3 writers, validator, and PDF diagnostics are kept there. Dependencies and executable entry points are declared in `pyproject.toml`.
-
-The `pdf-to-kindle-diagnostics` command runs the separate PDF extraction and layout diagnostics:
+Run PDF extraction diagnostics separately:
 
 ```bash
 pdf-to-kindle-diagnostics path/to/book.pdf
@@ -91,14 +85,14 @@ pdf-to-kindle-diagnostics path/to/book.pdf
 
 ## Project status
 
-This project is under active development. PDF layouts vary widely, so conversion results can require review, especially for complex poetry layouts, scanned pages, and Kindle device compatibility.
+The project is under active development. PDFs vary widely, so review results for complex layouts, scanned pages, and unusual typography.
 
 ## License
 
-Copyright (C) 2026 caplinthane.
+Copyright (C) 2026 caplinthane. The project code is licensed under [GNU GPL-3.0-only](LICENSE).
 
-This project is licensed under AGPL-3.0-only. See [LICENSE](LICENSE). Third-party dependencies retain their own licenses.
+Dependencies have separate license terms. PyMuPDF is available under AGPLv3 or a commercial license; PyQt is available under GPLv3 or a commercial license. Review and include applicable third-party notices when distributing a packaged app.
 
 ## Security
 
-Report vulnerabilities privately through GitHub's **Security → Report a vulnerability**. See [SECURITY.md](SECURITY.md).
+Report suspected vulnerabilities privately through GitHub's **Security → Report a vulnerability** feature. See [SECURITY.md](SECURITY.md). Do not include private PDFs in reports.
