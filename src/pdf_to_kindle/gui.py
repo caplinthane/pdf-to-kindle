@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 
 from PyQt6.QtCore import QThread, Qt, pyqtSignal
-from PyQt6.QtGui import QPainter, QPainterPath, QPen
+from PyQt6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen
 from PyQt6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -63,13 +63,19 @@ class CatLogo(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setMinimumSize(260, 220)
+        self.setFixedHeight(300)
 
     def paintEvent(self, event):
         del event
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.scale(self.width() / 260, self.height() / 220)
-        pen = QPen(TEXT, 5)
+        scale = min(self.width() / 260, self.height() / 220)
+        painter.translate(
+            (self.width() - 260 * scale) / 2,
+            (self.height() - 220 * scale) / 2,
+        )
+        painter.scale(scale, scale)
+        pen = QPen(QColor(TEXT), 5)
         pen.setCapStyle(Qt.PenCapStyle.RoundCap)
         pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
         painter.setPen(pen)
@@ -92,6 +98,56 @@ class CatLogo(QWidget):
         nose.lineTo(130, 139)
         nose.lineTo(138, 133)
         painter.drawPath(nose)
+        painter.end()
+
+
+class BrandTitle(QWidget):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setFixedHeight(110)
+
+    def paintEvent(self, event):
+        del event
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+
+        font = QFont("Sans Serif")
+        font.setPointSize(64)
+        font.setWeight(QFont.Weight.Medium)
+        words = ("PDF", "TO", "KINDLE")
+        available_width = max(1, self.width() - 32)
+        while True:
+            painter.setFont(font)
+            metrics = painter.fontMetrics()
+            widths = [metrics.horizontalAdvance(word) for word in words]
+            pdf_to_gap = max(12, round(font.pointSize() * 0.22))
+            to_kindle_gap = max(10, round(font.pointSize() * 0.30))
+            title_width = sum(widths) + pdf_to_gap + to_kindle_gap
+            if title_width <= available_width or font.pointSize() <= 24:
+                break
+            font.setPointSize(font.pointSize() - 1)
+
+        start_x = (self.width() - title_width) / 2
+        baseline = round((self.height() - metrics.height()) / 2 + metrics.ascent())
+
+        painter.setPen(QColor(TEXT))
+        painter.drawText(round(start_x), baseline, words[0])
+        to_x = start_x + widths[0] + pdf_to_gap
+        painter.drawText(round(to_x), baseline, words[1])
+        kindle_x = to_x + widths[1] + to_kindle_gap
+        kindle_path = QPainterPath()
+        kindle_path.addText(kindle_x, baseline, font, words[2])
+        gradient = QLinearGradient(
+            kindle_x,
+            baseline - metrics.ascent(),
+            kindle_x + widths[2],
+            baseline - metrics.ascent(),
+        )
+        gradient.setColorAt(0, QColor("#6f2bff"))
+        gradient.setColorAt(1, QColor("#c48fff"))
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(gradient)
+        painter.drawPath(kindle_path)
         painter.end()
 
 
@@ -193,16 +249,7 @@ class KindleConverterWindow(QMainWindow):
         shell_layout.setContentsMargins(34, 28, 34, 28)
         shell_layout.setSpacing(12)
 
-        title_row = QHBoxLayout()
-        title_row.addStretch(1)
-        pdf_title = QLabel("PDF TO")
-        pdf_title.setObjectName("titleText")
-        kindle_title = QLabel(" KINDLE")
-        kindle_title.setObjectName("brandText")
-        title_row.addWidget(pdf_title)
-        title_row.addWidget(kindle_title)
-        title_row.addStretch(1)
-        shell_layout.addLayout(title_row)
+        shell_layout.addWidget(BrandTitle())
 
         shell_layout.addStretch(1)
         shell_layout.addWidget(CatLogo())
@@ -292,8 +339,6 @@ APP_STYLESHEET = f"""
 QMainWindow, QDialog {{ background: {BACKGROUND}; color: {TEXT}; }}
 QFrame#shell {{ background: {BACKGROUND}; border: 1px solid #37343d; }}
 QLabel {{ color: {TEXT}; font-size: 11pt; }}
-QLabel#titleText, QLabel#brandText {{ font-size: 23pt; }}
-QLabel#brandText {{ color: {PURPLE}; font-weight: 700; }}
 QLabel#dialogHeading {{ font-size: 16pt; font-weight: 700; }}
 QLabel#mutedText, QLabel#statusText {{ color: {MUTED}; }}
 QLabel#errorText {{ color: #ff7777; }}
