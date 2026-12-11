@@ -4,10 +4,10 @@ from pathlib import Path
 from shutil import copyfile
 from tempfile import TemporaryDirectory
 
-from azw3_writer import write_azw3
-from azw3_validation import validate_azw3
-from epub_writer import write_epub
-from main import analyze_structure, extract_pdf
+from .azw3_writer import write_azw3
+from .azw3_validation import validate_azw3
+from .epub_writer import write_epub
+from .main import analyze_structure, extract_pdf
 
 
 def _new_output_path(directory, stem, suffix):
