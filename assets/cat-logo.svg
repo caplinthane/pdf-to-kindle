@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 220" role="img" aria-labelledby="title">
+  <title id="title">PDF to Kindle cat logo</title>
+  <defs>
+    <linearGradient id="purple" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#6f2bff"/>
+      <stop offset="1" stop-color="#c48fff"/>
+    </linearGradient>
+  </defs>
+  <rect width="260" height="220" rx="24" fill="#08080b"/>
+  <g fill="none" stroke="#f5f2fa" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M48 92 31 35 88 60Q130 36 172 60l57-25-17 57c14 52-23 91-82 93-59-2-96-41-82-93Z"/>
+    <path d="M82 112h21M157 112h21"/>
+    <path d="m122 133 8 6 8-6" stroke="url(#purple)"/>
+  </g>
+</svg>
