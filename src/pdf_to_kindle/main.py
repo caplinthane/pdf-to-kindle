@@ -9,96 +9,18 @@ from .azw3_writer import Azw3ExportError, write_azw3
 from .azw3_validation import validate_azw3
 from .epub_writer import default_epub_path, write_epub
 
-
-def classify_block(text, font_size, fonts):
-    # check explicit labels/font families before font-sizes
-    # these are more reliable than just font size on its own
-    if text.startswith("CHAPTER "):
-        return "chapter_label"
-
-    if text.startswith("Figure "):
-        return "figure_caption"
-
-    if fonts and all("Mono" in font for font in fonts):
-        return "code_block"
-
-    # provides a fallback for headings without explicit labels
-    if font_size >= 35:
-        return "chapter_title"
-
-    if font_size >= 20:
-        return "section_heading"
-
-    if font_size >= 16:
-        return "subheading"
-
-    # anything smaller (paragraph text e.g)
-    return "body"
-
-
-def is_valid_roman_numeral(text):
-    # check whether text follows standard roman numeral rules
-    pattern = re.compile(
-        r"^(?=[MDCLXVI]+$)M{0,4}(CM|CD|D?C{0,3})"
-        r"(XC|XL|L?X{0,3})"
-        r"(IX|IV|V?I{0,3})$",
-        re.IGNORECASE,
-    )
-
-    return bool(pattern.fullmatch(text))
-
-
-def roman_numeral_to_int(numeral):
-    # convert a valid roman numeral into an integer
-
-    if not is_valid_roman_numeral(numeral):
-        return None
-
-    values = {
-        "I": 1,
-        "V": 5,
-        "X": 10,
-        "L": 50,
-        "C": 100,
-        "D": 500,
-        "M": 1000,
-    }
-
-    numeral = numeral.upper()
-    total = 0
-
-    for index, character in enumerate(numeral):
-
-        value = values[character]
-
-        if index + 1 < len(numeral):
-            next_value = values[numeral[index + 1]]
-
-            if value < next_value:
-                total -= value
-            else:
-                total += value
-        else:
-            total += value
-
-    return total
-
-
-def normalise_canto_numeral(text):
-    # corrects any known OCR substitutions in canto headings
-
-    numeral = text.strip().upper()
-
-    # keeps corrections limited to observed heading errors
-    # applying broad OCR corrections to body text can alter content that is legitimate
-    corrections = {
-        "EXIII": "CXIII",
-        "EX": "CX",
-        "ELL": "CII",
-        "ELLI": "CIII",
-    }
-
-    return corrections.get(numeral, numeral)
+from .heuristics import (
+    classify_block,
+    is_valid_roman_numeral,
+    roman_numeral_to_int,
+    normalise_canto_numeral,
+    CANTO_FONT_SIZE_MIN,
+    CANTO_FONT_SIZE_MAX,
+    CANTO_NORMALIZED_Y_MAX,
+    PAGE_NUMBER_MAX_Y_FROM_BOTTOM,
+    PAGE_NUMBER_MAX_SIZE,
+    RUNNING_HEADER_MAX_Y,
+)
 
 
 def detect_canto_headings(extracted_blocks, document):
@@ -139,7 +61,10 @@ def detect_canto_headings(extracted_blocks, document):
         font_size = numeral_span["size"]
 
         # requires both suitable typography and a position near the page top
-        if not (20 <= font_size <= 40 and normalized_y <= 0.17):
+        if not (
+            CANTO_FONT_SIZE_MIN <= font_size <= CANTO_FONT_SIZE_MAX
+            and normalized_y <= CANTO_NORMALIZED_Y_MAX
+        ):
             continue
 
         candidates.append(
@@ -695,9 +620,7 @@ def segment_stanzas(reconstructed_lines, gap_ratio=1.8, vertical_tolerance=3.0):
                 previous_row = rows[index - 1]
                 categories_match = row["categories"] == previous_row["categories"]
                 fonts_overlap = bool(row["fonts"] & previous_row["fonts"])
-                font_size_difference = abs(
-                    row["font_size"] - previous_row["font_size"]
-                )
+                font_size_difference = abs(row["font_size"] - previous_row["font_size"])
                 previous_row_has_text = any(
                     character.isalnum()
                     for line in previous_row["lines"]
@@ -739,20 +662,15 @@ def segment_stanzas(reconstructed_lines, gap_ratio=1.8, vertical_tolerance=3.0):
             current_stanza["end_page"] = page_number
 
     for stanza in stanzas:
-        stanza["lines"] = [
-            line for row in stanza["rows"] for line in row["lines"]
-        ]
+        stanza["lines"] = [line for row in stanza["rows"] for line in row["lines"]]
         stanza["text"] = "\n".join(
-            " ".join(line["text"] for line in row["lines"])
-            for row in stanza["rows"]
+            " ".join(line["text"] for line in row["lines"]) for row in stanza["rows"]
         )
 
     return stanzas
 
 
-def _extract_epub_image_block(
-    image_block, page_number, page_rect, has_page_text
-):
+def _extract_epub_image_block(image_block, page_number, page_rect, has_page_text):
     image_data = image_block.get("image")
     if not isinstance(image_data, bytes):
         return None
@@ -764,12 +682,7 @@ def _extract_epub_image_block(
 
     # Full-page images on text pages are scan backgrounds. Keep page-one
     # artwork as the cover even when the PDF also contains cover text.
-    if (
-        page_area
-        and is_full_page_image
-        and has_page_text
-        and page_number != 1
-    ):
+    if page_area and is_full_page_image and has_page_text and page_number != 1:
         return None
 
     image_format = image_block.get("ext", "").lower()
@@ -784,9 +697,7 @@ def _extract_epub_image_block(
             image_data = pixmap.tobytes("png")
             image_format = "png"
         except Exception as error:
-            print(
-                f"Skipping unsupported image on page {page_number}: {error}"
-            )
+            print(f"Skipping unsupported image on page {page_number}: {error}")
             return None
 
     return {
@@ -839,9 +750,7 @@ def extract_pdf(filename, progress_callback=None):
         has_page_text = any(
             "lines" in page_block
             and any(
-                "".join(
-                    span.get("text", "") for span in line.get("spans", [])
-                ).strip()
+                "".join(span.get("text", "") for span in line.get("spans", [])).strip()
                 for line in page_block["lines"]
             )
             for page_block in page_data["blocks"]
@@ -883,9 +792,7 @@ def extract_pdf(filename, progress_callback=None):
                     continue
 
                 block_lines.append(line_text)
-                line_details.append(
-                    {"text": line_text, "bbox": line["bbox"]}
-                )
+                line_details.append({"text": line_text, "bbox": line["bbox"]})
 
                 for span in spans:
                     block_font_sizes.append(span["size"])
@@ -934,13 +841,13 @@ def extract_pdf(filename, progress_callback=None):
 
                 if (
                     is_page_number_candidate
-                    and y0 > page_height - 80
-                    and largest_size <= 16
+                    and y0 > page_height - PAGE_NUMBER_MAX_Y_FROM_BOTTOM
+                    and largest_size <= PAGE_NUMBER_MAX_SIZE
                 ):
                     category = "page_number"
 
                 # running headers near the top of the page are not book content
-                elif y1 < 70:
+                elif y1 < RUNNING_HEADER_MAX_Y:
                     category = "running_header"
 
             block_data = {
@@ -974,9 +881,7 @@ def analyze_structure(extracted_blocks, document):
     if not canto_candidates and not any(
         block["category"] == "chapter_label" for block in extracted_blocks
     ):
-        fiction_headings = detect_fiction_chapter_headings(
-            extracted_blocks, document
-        )
+        fiction_headings = detect_fiction_chapter_headings(extracted_blocks, document)
 
     fiction_heading_ids = {id(item["block"]) for item in fiction_headings}
     content_blocks = [
