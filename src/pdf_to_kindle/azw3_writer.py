@@ -194,7 +194,9 @@ def _parse_epub(epub_path):
                 toc_root = ElementTree.fromstring(archive.read(toc_path))
                 documents.append((toc_path, toc_root))
             except (KeyError, ElementTree.ParseError) as error:
-                raise Azw3ExportError("Could not read the EPUB navigation document.") from error
+                raise Azw3ExportError(
+                    f"Could not read EPUB navigation {navigation_item['href']!r}: {error}."
+                ) from error
         for item_id in spine_ids:
             item = manifest.get(item_id)
             if not item or item["media_type"] not in {
@@ -204,7 +206,9 @@ def _parse_epub(epub_path):
             try:
                 documents.append((item["href"], ElementTree.fromstring(archive.read(item["href"]))))
             except (KeyError, ElementTree.ParseError) as error:
-                raise Azw3ExportError(f"Could not read EPUB content {item['href']!r}.") from error
+                raise Azw3ExportError(
+                    f"Could not read EPUB content {item['href']!r}: {error}."
+                ) from error
 
         if not documents:
             raise Azw3ExportError("EPUB has no readable XHTML in its spine.")

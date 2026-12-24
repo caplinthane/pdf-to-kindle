@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 
 from PyQt6.QtCore import QThread, Qt, pyqtSignal
-from PyQt6.QtGui import QPainter, QPainterPath, QPen
+from PyQt6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen
 from PyQt6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -22,7 +22,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from .converter import convert_pdf
+from .converter import convert_pdf, create_book_output_directory
 
 
 PURPLE = "#8b43ff"
@@ -35,41 +35,73 @@ MUTED = "#a6a1b0"
 class ConversionWorker(QThread):
     progress = pyqtSignal(int, str)
     completed = pyqtSignal(object)
-    failed = pyqtSignal(str)
 
-    def __init__(self, pdf_path, output_directory, create_epub, create_azw3):
+    def __init__(self, pdf_paths, output_root, create_epub, create_azw3):
         super().__init__()
-        self.pdf_path = pdf_path
-        self.output_directory = output_directory
+        self.pdf_paths = [Path(path) for path in pdf_paths]
+        self.output_root = output_root
         self.create_epub = create_epub
         self.create_azw3 = create_azw3
 
     def run(self):
-        try:
-            result = convert_pdf(
-                self.pdf_path,
-                self.output_directory,
-                create_epub=self.create_epub,
-                create_azw3=self.create_azw3,
-                progress_callback=self.progress.emit,
-            )
-        except Exception as error:
-            self.failed.emit(str(error))
-        else:
-            self.completed.emit(result)
+        total = len(self.pdf_paths)
+        reserved_names = set()
+        summary = {
+            "successes": [],
+            "failures": [],
+            "output_root": self.output_root,
+        }
+
+        for index, pdf_path in enumerate(self.pdf_paths):
+            label = f"{index + 1}/{total}: {pdf_path.name}"
+            self.progress.emit(round(index * 100 / total), f"Preparing {label}…")
+
+            def report_progress(percent, message, index=index, label=label):
+                self.progress.emit(
+                    round((index * 100 + percent) / total),
+                    f"{label} — {message}",
+                )
+
+            try:
+                book_output = create_book_output_directory(
+                    pdf_path, self.output_root, reserved_names
+                )
+                convert_pdf(
+                    pdf_path,
+                    book_output,
+                    create_epub=self.create_epub,
+                    create_azw3=self.create_azw3,
+                    progress_callback=report_progress,
+                )
+            except Exception as error:
+                summary["failures"].append(
+                    {"source": str(pdf_path), "error": str(error)}
+                )
+            else:
+                summary["successes"].append(pdf_path.name)
+
+        success_count = len(summary["successes"])
+        self.progress.emit(100, f"Finished {success_count} of {total} PDFs.")
+        self.completed.emit(summary)
 
 
 class CatLogo(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setMinimumSize(260, 220)
+        self.setFixedHeight(300)
 
     def paintEvent(self, event):
         del event
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.scale(self.width() / 260, self.height() / 220)
-        pen = QPen(TEXT, 5)
+        scale = min(self.width() / 260, self.height() / 220)
+        painter.translate(
+            (self.width() - 260 * scale) / 2,
+            (self.height() - 220 * scale) / 2,
+        )
+        painter.scale(scale, scale)
+        pen = QPen(QColor(TEXT), 5)
         pen.setCapStyle(Qt.PenCapStyle.RoundCap)
         pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
         painter.setPen(pen)
@@ -95,10 +127,60 @@ class CatLogo(QWidget):
         painter.end()
 
 
-class ConversionOptionsDialog(QDialog):
-    def __init__(self, pdf_path, parent=None):
+class BrandTitle(QWidget):
+    def __init__(self, parent=None):
         super().__init__(parent)
-        self.pdf_path = Path(pdf_path)
+        self.setFixedHeight(110)
+
+    def paintEvent(self, event):
+        del event
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+
+        font = QFont("Sans Serif")
+        font.setPointSize(64)
+        font.setWeight(QFont.Weight.Medium)
+        words = ("PDF", "TO", "KINDLE")
+        available_width = max(1, self.width() - 32)
+        while True:
+            painter.setFont(font)
+            metrics = painter.fontMetrics()
+            widths = [metrics.horizontalAdvance(word) for word in words]
+            pdf_to_gap = max(12, round(font.pointSize() * 0.22))
+            to_kindle_gap = max(10, round(font.pointSize() * 0.30))
+            title_width = sum(widths) + pdf_to_gap + to_kindle_gap
+            if title_width <= available_width or font.pointSize() <= 24:
+                break
+            font.setPointSize(font.pointSize() - 1)
+
+        start_x = (self.width() - title_width) / 2
+        baseline = round((self.height() - metrics.height()) / 2 + metrics.ascent())
+
+        painter.setPen(QColor(TEXT))
+        painter.drawText(round(start_x), baseline, words[0])
+        to_x = start_x + widths[0] + pdf_to_gap
+        painter.drawText(round(to_x), baseline, words[1])
+        kindle_x = to_x + widths[1] + to_kindle_gap
+        kindle_path = QPainterPath()
+        kindle_path.addText(kindle_x, baseline, font, words[2])
+        gradient = QLinearGradient(
+            kindle_x,
+            baseline - metrics.ascent(),
+            kindle_x + widths[2],
+            baseline - metrics.ascent(),
+        )
+        gradient.setColorAt(0, QColor("#6f2bff"))
+        gradient.setColorAt(1, QColor("#c48fff"))
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(gradient)
+        painter.drawPath(kindle_path)
+        painter.end()
+
+
+class ConversionOptionsDialog(QDialog):
+    def __init__(self, pdf_paths, parent=None):
+        super().__init__(parent)
+        self.pdf_paths = [Path(path) for path in pdf_paths]
         self.setWindowTitle("Conversion options")
         self.setModal(True)
         self.setMinimumWidth(460)
@@ -111,10 +193,17 @@ class ConversionOptionsDialog(QDialog):
         heading.setObjectName("dialogHeading")
         layout.addWidget(heading)
 
-        filename = QLabel(self.pdf_path.name)
-        filename.setObjectName("mutedText")
-        filename.setWordWrap(True)
-        layout.addWidget(filename)
+        count = len(self.pdf_paths)
+        selection_label = QLabel(f"{count} PDF{'s' if count != 1 else ''} selected")
+        selection_label.setObjectName("mutedText")
+        layout.addWidget(selection_label)
+        selected_names = [path.name for path in self.pdf_paths[:5]]
+        if count > 5:
+            selected_names.append(f"…and {count - 5} more")
+        filenames = QLabel("\n".join(selected_names))
+        filenames.setObjectName("mutedText")
+        filenames.setWordWrap(True)
+        layout.addWidget(filenames)
 
         output_label = QLabel("Save to")
         layout.addWidget(output_label)
@@ -193,22 +282,13 @@ class KindleConverterWindow(QMainWindow):
         shell_layout.setContentsMargins(34, 28, 34, 28)
         shell_layout.setSpacing(12)
 
-        title_row = QHBoxLayout()
-        title_row.addStretch(1)
-        pdf_title = QLabel("PDF TO")
-        pdf_title.setObjectName("titleText")
-        kindle_title = QLabel(" KINDLE")
-        kindle_title.setObjectName("brandText")
-        title_row.addWidget(pdf_title)
-        title_row.addWidget(kindle_title)
-        title_row.addStretch(1)
-        shell_layout.addLayout(title_row)
+        shell_layout.addWidget(BrandTitle())
 
         shell_layout.addStretch(1)
         shell_layout.addWidget(CatLogo())
         shell_layout.addStretch(1)
 
-        self.status_label = QLabel("Choose a PDF to get started.")
+        self.status_label = QLabel("Choose one or more PDFs to get started.")
         self.status_label.setObjectName("statusText")
         self.status_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.status_label.setWordWrap(True)
@@ -228,43 +308,42 @@ class KindleConverterWindow(QMainWindow):
 
         self.convert_button = QPushButton("CONVERT   ↓")
         self.convert_button.setObjectName("primaryButton")
-        self.convert_button.clicked.connect(self._choose_pdf)
+        self.convert_button.clicked.connect(self._choose_pdfs)
         shell_layout.addWidget(self.convert_button)
 
         self.setCentralWidget(shell)
         self.setStyleSheet(APP_STYLESHEET)
 
-    def _choose_pdf(self):
-        pdf_path, _ = QFileDialog.getOpenFileName(
+    def _choose_pdfs(self):
+        pdf_paths, _ = QFileDialog.getOpenFileNames(
             self,
-            "Choose a PDF",
+            "Choose PDFs",
             "",
-            "PDF files (*.pdf);;All files (*)",
+            "PDF files (*.pdf)",
         )
-        if not pdf_path:
+        if not pdf_paths:
             return
 
-        dialog = ConversionOptionsDialog(pdf_path, self)
+        dialog = ConversionOptionsDialog(pdf_paths, self)
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
 
         output_directory, create_epub, create_azw3 = dialog.options()
         self._start_conversion(
-            pdf_path, output_directory, create_epub, create_azw3
+            pdf_paths, output_directory, create_epub, create_azw3
         )
 
-    def _start_conversion(self, pdf_path, output_directory, create_epub, create_azw3):
+    def _start_conversion(self, pdf_paths, output_directory, create_epub, create_azw3):
         self.convert_button.setEnabled(False)
         self.progress_bar.setValue(0)
         self.error_label.clear()
         self.status_label.setText("Starting conversion…")
 
         self.worker = ConversionWorker(
-            pdf_path, output_directory, create_epub, create_azw3
+            pdf_paths, output_directory, create_epub, create_azw3
         )
         self.worker.progress.connect(self._show_progress)
         self.worker.completed.connect(self._show_complete)
-        self.worker.failed.connect(self._show_error)
         self.worker.finished.connect(self._finish_worker)
         self.worker.start()
 
@@ -273,13 +352,20 @@ class KindleConverterWindow(QMainWindow):
         self.status_label.setText(message)
 
     def _show_complete(self, result):
-        paths = "\n".join(str(path) for path in result["paths"].values())
-        self.status_label.setText(f"Done. Saved:\n{paths}")
+        successes = result["successes"]
+        failures = result["failures"]
+        total = len(successes) + len(failures)
+        self.status_label.setText(
+            f"Finished: {len(successes)} of {total} PDFs converted.\n"
+            f"Output folder: {result['output_root']}"
+        )
+        self.error_label.setText(
+            "\n".join(
+                f"{failure['source']}: {failure['error']}"
+                for failure in failures
+            )
+        )
         self.progress_bar.setValue(100)
-
-    def _show_error(self, message):
-        self.error_label.setText(message)
-        self.status_label.setText("Conversion failed.")
 
     def _finish_worker(self):
         self.convert_button.setEnabled(True)
@@ -292,8 +378,6 @@ APP_STYLESHEET = f"""
 QMainWindow, QDialog {{ background: {BACKGROUND}; color: {TEXT}; }}
 QFrame#shell {{ background: {BACKGROUND}; border: 1px solid #37343d; }}
 QLabel {{ color: {TEXT}; font-size: 11pt; }}
-QLabel#titleText, QLabel#brandText {{ font-size: 23pt; }}
-QLabel#brandText {{ color: {PURPLE}; font-weight: 700; }}
 QLabel#dialogHeading {{ font-size: 16pt; font-weight: 700; }}
 QLabel#mutedText, QLabel#statusText {{ color: {MUTED}; }}
 QLabel#errorText {{ color: #ff7777; }}
