@@ -107,9 +107,7 @@ def _render_canto(canto, image_paths):
         def append_stanza():
             if current_stanza_rows:
                 body.append(
-                    '<p class="stanza">'
-                    + "<br />".join(current_stanza_rows)
-                    + "</p>"
+                    '<p class="stanza">' + "<br />".join(current_stanza_rows) + "</p>"
                 )
 
         for _, _, _, item_type, stanza_index, item in ordered_items:
@@ -120,18 +118,13 @@ def _render_canto(canto, image_paths):
                 body.append(_render_image(item, image_paths))
                 continue
 
-            if (
-                current_stanza_rows
-                and stanza_index != current_stanza_index
-            ):
+            if current_stanza_rows and stanza_index != current_stanza_index:
                 append_stanza()
                 current_stanza_rows = []
 
             current_stanza_index = stanza_index
             row_text = " ".join(
-                line["text"].strip()
-                for line in item["lines"]
-                if line["text"].strip()
+                line["text"].strip() for line in item["lines"] if line["text"].strip()
             )
             if row_text:
                 current_stanza_rows.append(_escape_xml(row_text))
@@ -193,9 +186,7 @@ def _book_sections(structure, image_paths):
         sections = []
         front_matter = structure.get("unassigned_blocks", [])
         if front_matter:
-            sections.append(
-                ("Front matter", _render_blocks(front_matter, image_paths))
-            )
+            sections.append(("Front matter", _render_blocks(front_matter, image_paths)))
         for canto in cantos:
             title = canto.get("heading", {}).get("text", "").strip()
             title = title or f"Canto {canto['number']}"
@@ -215,22 +206,20 @@ def _book_sections(structure, image_paths):
         sections = []
         front_matter = content_blocks[:first_chapter_index]
         if front_matter:
-            sections.append(
-                ("Front matter", _render_blocks(front_matter, image_paths))
-            )
+            sections.append(("Front matter", _render_blocks(front_matter, image_paths)))
         for index, chapter in enumerate(chapters, start=1):
             title = f"Chapter {chapter.get('number', index)}"
             if chapter.get("title"):
                 title += f": {chapter['title']}"
-            sections.append(
-                (title, _render_chapter(chapter, index, image_paths))
-            )
+            sections.append((title, _render_chapter(chapter, index, image_paths)))
         return sections
 
     content_blocks = structure.get("content_blocks", [])
-    return [
-        ("Content", _render_blocks(content_blocks, image_paths))
-    ] if content_blocks else []
+    return (
+        [("Content", _render_blocks(content_blocks, image_paths))]
+        if content_blocks
+        else []
+    )
 
 
 def _xhtml_document(title, body, stylesheet=True):
@@ -239,7 +228,7 @@ def _xhtml_document(title, body, stylesheet=True):
         if stylesheet
         else ""
     )
-    return f'''<?xml version="1.0" encoding="utf-8"?>
+    return f"""<?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE html>
 <html xmlns="http://www.w3.org/1999/xhtml"
       xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="en" lang="en">
@@ -252,7 +241,7 @@ def _xhtml_document(title, body, stylesheet=True):
 {body}
 </body>
 </html>
-'''
+"""
 
 
 def _navigation_document(sections):
@@ -263,9 +252,7 @@ def _navigation_document(sections):
         )
     body = (
         '<nav epub:type="toc" id="toc">'
-        "<h1>Contents</h1>\n<ol>\n"
-        + "\n".join(items)
-        + "\n</ol>\n</nav>"
+        "<h1>Contents</h1>\n<ol>\n" + "\n".join(items) + "\n</ol>\n</nav>"
     )
     return _xhtml_document("Contents", body, stylesheet=False)
 
@@ -291,7 +278,7 @@ def _package_document(title, creator, identifier, images):
             f'media-type="{image["media_type"]}"{cover_property} />'
         )
     image_manifest = "\n    ".join(image_items)
-    return f'''<?xml version="1.0" encoding="utf-8"?>
+    return f"""<?xml version="1.0" encoding="utf-8"?>
 <package xmlns="http://www.idpf.org/2007/opf" version="3.0"
          unique-identifier="book-id" xml:lang="en">
   <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
@@ -311,7 +298,7 @@ def _package_document(title, creator, identifier, images):
     <itemref idref="content" />
   </spine>
 </package>
-'''
+"""
 
 
 def write_epub(structure, title, creator, output_path):
@@ -323,9 +310,7 @@ def write_epub(structure, title, creator, output_path):
             continue
         image_data = block.get("image_data")
         image_format = block.get("image_ext")
-        media_type = {"jpeg": "image/jpeg", "png": "image/png"}.get(
-            image_format
-        )
+        media_type = {"jpeg": "image/jpeg", "png": "image/png"}.get(image_format)
         if not image_data or not media_type:
             continue
 
@@ -358,13 +343,13 @@ def write_epub(structure, title, creator, output_path):
         epub.writestr("mimetype", "application/epub+zip", compress_type=ZIP_STORED)
         epub.writestr(
             "META-INF/container.xml",
-            '''<?xml version="1.0" encoding="UTF-8"?>
+            """<?xml version="1.0" encoding="UTF-8"?>
 <container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
   <rootfiles>
     <rootfile full-path="OEBPS/package.opf" media-type="application/oebps-package+xml" />
   </rootfiles>
 </container>
-''',
+""",
             compress_type=ZIP_DEFLATED,
         )
         epub.writestr(
@@ -384,11 +369,32 @@ def write_epub(structure, title, creator, output_path):
         )
         epub.writestr(
             "OEBPS/styles.css",
-            "body { line-height: 1.45; }\n"
-            "p { margin: 0 0 0.8em; }\n"
-            ".stanza { margin: 0 0 1.5em; text-indent: 0; }\n"
-            ".illustration { margin: 1em auto; text-align: center; }\n"
-            ".illustration img { height: auto; max-width: 100%; }\n",
+            """body {
+  font-family: serif;
+  line-height: 1.5;
+  margin: 0;
+  padding: 0.5em 0.8em;
+}
+h1 { font-size: 1.6em; margin: 1.2em 0 0.6em; text-align: center; }
+h2 { font-size: 1.3em; margin: 1em 0 0.5em; }
+h3 { font-size: 1.15em; margin: 0.8em 0 0.4em; }
+p { margin: 0 0 0.7em; text-align: justify; }
+.stanza {
+  margin: 0 0 1.4em;
+  text-indent: 0;
+  text-align: left;
+  line-height: 1.4;
+}
+.illustration {
+  margin: 1.2em auto;
+  text-align: center;
+  page-break-inside: avoid;
+}
+.illustration img {
+  height: auto;
+  max-width: 100%;
+}
+""",
             compress_type=ZIP_DEFLATED,
         )
         for asset_path, image in images.items():
