@@ -59,9 +59,88 @@ def _render_image(block, image_paths):
     )
 
 
+def _render_inline(text, flags):
+    """Wrap cleaned text in <em>/<strong> according to PyMuPDF span flags."""
+    escaped = _escape_xml(text)
+    if not escaped:
+        return ""
+    # PyMuPDF flags: bit 1 (2) = italic, bit 4 (16) = bold.
+    if flags & 2:
+        escaped = f"<em>{escaped}</em>"
+    if flags & 16:
+        escaped = f"<strong>{escaped}</strong>"
+    return escaped
+
+
+def _span_lines(block, spans):
+    """Group spans into visual lines using the block's line boxes."""
+    details = block.get("line_details") or []
+    if not details:
+        return [spans]
+    lines = []
+    assigned = set()
+    for detail in details:
+        y0, y1 = detail["bbox"][1], detail["bbox"][3]
+        line = []
+        for span in spans:
+            bbox = span.get("bbox")
+            if not bbox:
+                continue
+            centre = (bbox[1] + bbox[3]) / 2
+            if y0 - 2 <= centre <= y1 + 2:
+                line.append(span)
+                assigned.add(id(span))
+        if line:
+            line.sort(key=lambda span: span["bbox"][0])
+            lines.append(line)
+    rest = [span for span in spans if id(span) not in assigned]
+    if rest:
+        lines.append(rest)
+    return lines
+
+
+def _render_formatted_block(block):
+    """Render bold/italic spans as HTML, or return None when none exist."""
+    spans = [span for span in block.get("spans") or [] if span.get("text", "").strip()]
+    if not spans or not any(span.get("flags", 0) & 18 for span in spans):
+        return None
+
+    runs = []
+    for line_spans in _span_lines(block, spans):
+        line_runs = [
+            [clean_text(span["text"]), span.get("flags", 0)]
+            for span in line_spans
+            if clean_text(span["text"])
+        ]
+        if not line_runs:
+            continue
+        if not runs:
+            runs = line_runs
+            continue
+        previous_text = "".join(text for text, _ in runs).rstrip()
+        next_text = "".join(text for text, _ in line_runs).lstrip()
+        if _is_line_end_dehyphenation(previous_text, next_text):
+            for run in reversed(runs):
+                stripped = run[0].rstrip()
+                if stripped:
+                    run[0] = stripped[:-1]
+                    break
+            line_runs[0][0] = line_runs[0][0].lstrip()
+            runs.extend(line_runs)
+        else:
+            runs.append([" ", 0])
+            runs.extend(line_runs)
+
+    html = "".join(_render_inline(text, flags) for text, flags in runs)
+    return html.strip()
+
+
 def _render_block(block, image_paths):
     if block.get("category") == "image":
         return _render_image(block, image_paths)
+    formatted = _render_formatted_block(block)
+    if formatted is not None:
+        return f"<p>{formatted}</p>" if formatted else ""
     lines = block.get("lines") or block.get("text", "").splitlines()
     text = join_lines(lines)
     return f"<p>{_escape_xml(text)}</p>" if text else ""
