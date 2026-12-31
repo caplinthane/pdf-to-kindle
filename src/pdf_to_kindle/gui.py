@@ -3,7 +3,7 @@
 import sys
 from pathlib import Path
 
-from PyQt6.QtCore import QThread, Qt, pyqtSignal
+from PyQt6.QtCore import Qt, QThread, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen
 from PyQt6.QtWidgets import (
     QApplication,
@@ -16,14 +16,13 @@ from PyQt6.QtWidgets import (
     QLineEdit,
     QMainWindow,
     QMessageBox,
-    QPushButton,
     QProgressBar,
+    QPushButton,
     QVBoxLayout,
     QWidget,
 )
 
 from .converter import convert_pdf, create_book_output_directory
-
 
 PURPLE = "#8b43ff"
 BACKGROUND = "#08080b"
@@ -36,12 +35,13 @@ class ConversionWorker(QThread):
     progress = pyqtSignal(int, str)
     completed = pyqtSignal(object)
 
-    def __init__(self, pdf_paths, output_root, create_epub, create_azw3):
+    def __init__(self, pdf_paths, output_root, create_epub, create_azw3, ocr=False):
         super().__init__()
         self.pdf_paths = [Path(path) for path in pdf_paths]
         self.output_root = output_root
         self.create_epub = create_epub
         self.create_azw3 = create_azw3
+        self.ocr = ocr
 
     def run(self):
         total = len(self.pdf_paths)
@@ -50,6 +50,7 @@ class ConversionWorker(QThread):
             "successes": [],
             "failures": [],
             "output_root": self.output_root,
+            "ocr_pages": 0,
         }
 
         for index, pdf_path in enumerate(self.pdf_paths):
@@ -66,12 +67,13 @@ class ConversionWorker(QThread):
                 book_output = create_book_output_directory(
                     pdf_path, self.output_root, reserved_names
                 )
-                convert_pdf(
+                info = convert_pdf(
                     pdf_path,
                     book_output,
                     create_epub=self.create_epub,
                     create_azw3=self.create_azw3,
                     progress_callback=report_progress,
+                    ocr=self.ocr,
                 )
             except Exception as error:
                 summary["failures"].append(
@@ -79,6 +81,7 @@ class ConversionWorker(QThread):
                 )
             else:
                 summary["successes"].append(pdf_path.name)
+                summary["ocr_pages"] += info.get("ocr_pages", 0)
 
         success_count = len(summary["successes"])
         self.progress.emit(100, f"Finished {success_count} of {total} PDFs.")
@@ -222,6 +225,13 @@ class ConversionOptionsDialog(QDialog):
         self.azw3_checkbox.setChecked(True)
         layout.addWidget(self.epub_checkbox)
         layout.addWidget(self.azw3_checkbox)
+        self.ocr_checkbox = QCheckBox("OCR scanned pages (needs Tesseract)")
+        self.ocr_checkbox.setChecked(False)
+        self.ocr_checkbox.setToolTip(
+            "Read text from pages that have no text layer. "
+            "This needs the Tesseract OCR program."
+        )
+        layout.addWidget(self.ocr_checkbox)
 
         buttons = QHBoxLayout()
         buttons.addStretch(1)
@@ -265,6 +275,7 @@ class ConversionOptionsDialog(QDialog):
             self.output_directory.text().strip(),
             self.epub_checkbox.isChecked(),
             self.azw3_checkbox.isChecked(),
+            self.ocr_checkbox.isChecked(),
         )
 
 
@@ -328,19 +339,21 @@ class KindleConverterWindow(QMainWindow):
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
 
-        output_directory, create_epub, create_azw3 = dialog.options()
+        output_directory, create_epub, create_azw3, ocr = dialog.options()
         self._start_conversion(
-            pdf_paths, output_directory, create_epub, create_azw3
+            pdf_paths, output_directory, create_epub, create_azw3, ocr
         )
 
-    def _start_conversion(self, pdf_paths, output_directory, create_epub, create_azw3):
+    def _start_conversion(
+        self, pdf_paths, output_directory, create_epub, create_azw3, ocr=False
+    ):
         self.convert_button.setEnabled(False)
         self.progress_bar.setValue(0)
         self.error_label.clear()
         self.status_label.setText("Starting conversion…")
 
         self.worker = ConversionWorker(
-            pdf_paths, output_directory, create_epub, create_azw3
+            pdf_paths, output_directory, create_epub, create_azw3, ocr
         )
         self.worker.progress.connect(self._show_progress)
         self.worker.completed.connect(self._show_complete)
@@ -355,14 +368,15 @@ class KindleConverterWindow(QMainWindow):
         successes = result["successes"]
         failures = result["failures"]
         total = len(successes) + len(failures)
+        ocr_pages = result.get("ocr_pages", 0)
+        ocr_line = f"\nOCR read {ocr_pages} pages." if ocr_pages else ""
         self.status_label.setText(
-            f"Finished: {len(successes)} of {total} PDFs converted.\n"
+            f"Finished: {len(successes)} of {total} PDFs converted.{ocr_line}\n"
             f"Output folder: {result['output_root']}"
         )
         self.error_label.setText(
             "\n".join(
-                f"{failure['source']}: {failure['error']}"
-                for failure in failures
+                f"{failure['source']}: {failure['error']}" for failure in failures
             )
         )
         self.progress_bar.setValue(100)
