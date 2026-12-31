@@ -65,3 +65,20 @@ class TestPrepareImage:
     def test_bad_image_data_raises(self):
         with pytest.raises(ValueError):
             prepare_image(b"not an image", None, "png")
+
+    def test_png_without_mask_passes_through(self):
+        png_bytes = _pixmap(pymupdf.csRGB).tobytes("png")
+        data, image_format, warnings = prepare_image(png_bytes, None, "png")
+        assert data == png_bytes
+        assert image_format == "png"
+        assert warnings == []
+
+    def test_png_with_mask_is_reexported(self):
+        image = _pixmap(pymupdf.csRGB)
+        mask = _pixmap(pymupdf.csGRAY)
+        data, image_format, warnings = prepare_image(
+            image.tobytes("png"), mask.tobytes(), "png"
+        )
+        assert data[:8] == b"\x89PNG\r\n\x1a\n"
+        assert image_format == "png"
+        assert warnings == []

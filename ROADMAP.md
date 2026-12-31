@@ -30,6 +30,7 @@ with tests, merged into `main` with `--no-ff`.
 | `feature/stanza-hyphenation` | Join words broken with a hyphen at the end of a stanza line (15,236 of 16,646 left cases were of this kind). | `tests/test_epub_writer.py` |
 | `feature/heading-detection` | New `detect_typographic_headings`: when a book has no outline, no chapters and no cantos, short blocks set larger than the body text become section headings (`h1`). | `tests/test_heading_detection.py` |
 | `feature/outline-nesting` | Deeper outline entries (level 2) become `h2` inside their chapter section (`h1`) instead of separate files. | `tests/test_outline.py` |
+| `feature/faster-conversion` | Text extraction no longer decodes images (`get_text` flags without images); only images kept for the EPUB are decoded. PNG images without a mask pass through unchanged. Chapter-marker search keeps one best path per marker value instead of copying all paths (much less work on books with many numbered blocks). | `tests/test_extraction.py`, `tests/test_images.py`, `tests/test_heuristics.py` |
 
 ## Next phases
 
@@ -84,8 +85,9 @@ with tests, merged into `main` with `--no-ff`.
 
 - [x] Module split and test coverage for new code.
 - [x] Lint, format, CI.
-- [ ] Profile the slowest books (the slowest took 2,046 s for 660 pages) and
-  reduce repeated work in block analysis and image conversion.
+- [x] Profile the slowest books (the slowest took 2,046 s for 660 pages) and
+  reduce repeated work in block analysis and image conversion: image decoding
+  was most of the time; see `feature/faster-conversion`.
 - [x] Add module-level tests for `heuristics.py` layout functions
   (`reconstruct_visual_lines`, `segment_stanzas`).
 - [x] Add tests for `azw3_validation.py` error paths.
