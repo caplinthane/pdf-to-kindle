@@ -7,6 +7,7 @@ from pathlib import Path
 from uuid import uuid4
 from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
+from .paths import unique_output_path
 from .text_cleanup import _is_line_end_dehyphenation, clean_text, join_lines
 
 # Large single XHTML files are slow to open on e-readers. Split any section
@@ -31,17 +32,7 @@ def default_epub_path(pdf_filename):
     """Choose a non-overwriting EPUB path inside the generated output folder."""
     output_directory = Path("output")
     output_directory.mkdir(exist_ok=True)
-
-    base_path = output_directory / f"{Path(pdf_filename).stem}.epub"
-    if not base_path.exists():
-        return base_path
-
-    version = 2
-    while True:
-        candidate = output_directory / f"{Path(pdf_filename).stem}_{version}.epub"
-        if not candidate.exists():
-            return candidate
-        version += 1
+    return unique_output_path(output_directory, Path(pdf_filename).stem, ".epub")
 
 
 def _render_image(block, image_paths):

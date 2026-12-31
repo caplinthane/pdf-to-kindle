@@ -8,8 +8,10 @@ from tempfile import TemporaryDirectory
 from .azw3_validation import validate_azw3
 from .azw3_writer import write_azw3
 from .epub_writer import write_epub
-from .main import analyze_structure, extract_pdf
+from .extraction import extract_pdf
 from .ocr import ensure_available
+from .paths import unique_output_path
+from .structure import analyze_structure
 
 
 def _safe_book_name(name):
@@ -59,19 +61,6 @@ def create_book_output_directory(pdf_path, output_root, reserved_names=None):
     output_directory = output_root / candidate_name
     output_directory.mkdir()
     return output_directory
-
-
-def _new_output_path(directory, stem, suffix):
-    candidate = directory / f"{stem}{suffix}"
-    if not candidate.exists():
-        return candidate
-
-    version = 2
-    while True:
-        candidate = directory / f"{stem}_{version}{suffix}"
-        if not candidate.exists():
-            return candidate
-        version += 1
 
 
 def convert_pdf(
@@ -124,7 +113,7 @@ def convert_pdf(
     generated_paths = {}
     epub_path = None
     if create_epub:
-        epub_path = _new_output_path(output_directory, output_stem, ".epub")
+        epub_path = unique_output_path(output_directory, output_stem, ".epub")
         report(78, "Creating EPUB…")
         write_epub(structure, title, creator, epub_path)
         generated_paths["EPUB"] = epub_path
@@ -143,7 +132,7 @@ def convert_pdf(
                     raise ValueError(
                         "AZW3 validation failed: " + "; ".join(validation.errors)
                     )
-                azw3_path = _new_output_path(output_directory, output_stem, ".azw3")
+                azw3_path = unique_output_path(output_directory, output_stem, ".azw3")
                 copyfile(temporary_azw3, azw3_path)
 
         validation = validate_azw3(azw3_path)
