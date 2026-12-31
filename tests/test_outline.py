@@ -94,3 +94,101 @@ class TestOutlineSections:
         }
         sections = _book_sections(structure, {})
         assert [title for title, _ in sections] == ["Content"]
+
+    def test_deeper_outline_entries_nest_as_h2(self):
+        structure = {
+            "content_blocks": [
+                _block(1, "intro"),
+                _block(2, "one text"),
+                _block(3, "a text"),
+                _block(4, "b text"),
+                _block(5, "two text"),
+            ],
+            "outline_sections": [
+                {"title": "Chapter One", "page": 2, "level": 1},
+                {"title": "Section A", "page": 3, "level": 2},
+                {"title": "Section B", "page": 4, "level": 2},
+                {"title": "Chapter Two", "page": 5, "level": 1},
+            ],
+            "chapters": [],
+            "cantos": [],
+        }
+        sections = _book_sections(structure, {})
+        assert [title for title, _ in sections] == [
+            "Front matter",
+            "Chapter One",
+            "Chapter Two",
+        ]
+        chapter_one = sections[1][1]
+        assert chapter_one.index("<h1>Chapter One</h1>") < chapter_one.index(
+            "<h2>Section A</h2>"
+        )
+        assert chapter_one.index("<h2>Section A</h2>") < chapter_one.index(
+            "<p>a text</p>"
+        )
+        assert chapter_one.index("<p>a text</p>") < chapter_one.index(
+            "<h2>Section B</h2>"
+        )
+        assert chapter_one.index("<h2>Section B</h2>") < chapter_one.index(
+            "<p>b text</p>"
+        )
+        assert "one text" in chapter_one
+        assert "two text" in sections[2][1]
+        assert "<h2>" not in sections[2][1]
+
+    def test_only_level_two_entries_become_sections(self):
+        structure = {
+            "content_blocks": [_block(1, "first"), _block(3, "second")],
+            "outline_sections": [
+                {"title": "First", "page": 1, "level": 2},
+                {"title": "Second", "page": 3, "level": 2},
+            ],
+            "chapters": [],
+            "cantos": [],
+        }
+        sections = _book_sections(structure, {})
+        assert [title for title, _ in sections] == ["First", "Second"]
+        assert all("<h1>" in body for _, body in sections)
+        assert all("<h2>" not in body for _, body in sections)
+
+    def test_first_deeper_entry_starts_a_section(self):
+        structure = {
+            "content_blocks": [
+                _block(1, "preface text"),
+                _block(2, "one text"),
+                _block(3, "sub text"),
+            ],
+            "outline_sections": [
+                {"title": "Preface", "page": 1, "level": 2},
+                {"title": "Chapter One", "page": 2, "level": 1},
+                {"title": "Sub", "page": 3, "level": 2},
+            ],
+            "chapters": [],
+            "cantos": [],
+        }
+        sections = _book_sections(structure, {})
+        assert [title for title, _ in sections] == ["Preface", "Chapter One"]
+        assert "<h1>Preface</h1>" in sections[0][1]
+        assert "<h2>" not in sections[0][1]
+        assert "<h2>Sub</h2>" in sections[1][1]
+
+    def test_parent_with_only_child_blocks_is_kept(self):
+        structure = {
+            "content_blocks": [
+                _block(2, "a text"),
+                _block(4, "b text"),
+            ],
+            "outline_sections": [
+                {"title": "Chapter One", "page": 2, "level": 1},
+                {"title": "Section A", "page": 2, "level": 2},
+                {"title": "Chapter Two", "page": 4, "level": 1},
+            ],
+            "chapters": [],
+            "cantos": [],
+        }
+        sections = _book_sections(structure, {})
+        assert [title for title, _ in sections] == ["Chapter One", "Chapter Two"]
+        chapter_one = sections[0][1]
+        assert "<h1>Chapter One</h1>" in chapter_one
+        assert "<h2>Section A</h2>" in chapter_one
+        assert "<p>a text</p>" in chapter_one
