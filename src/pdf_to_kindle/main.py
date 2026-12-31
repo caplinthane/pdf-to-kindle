@@ -9,6 +9,7 @@ from .azw3_writer import Azw3ExportError, write_azw3
 from .azw3_validation import validate_azw3
 from .epub_writer import default_epub_path, write_epub
 from .images import prepare_image
+from .outline import get_outline_sections
 from .text_cleanup import clean_text
 
 
@@ -1084,6 +1085,7 @@ def analyze_structure(extracted_blocks, document):
 
     return {
         "content_blocks": content_blocks,
+        "outline_sections": get_outline_sections(document),
         "chapters": chapters,
         "canto_candidates": canto_candidates,
         "cantos": cantos,
