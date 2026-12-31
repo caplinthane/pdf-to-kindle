@@ -1,3 +1,4 @@
+# Licensed under GNU AGPL-3.0-only. See LICENSE.
 """Structural checks for unencrypted AZW3/KF8 files."""
 
 import argparse

@@ -1,3 +1,4 @@
+# Licensed under GNU AGPL-3.0-only. See LICENSE.
 """Read chapter sections from the PDF outline (table of contents)."""
 
 MAX_OUTLINE_LEVEL = 2

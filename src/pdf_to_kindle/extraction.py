@@ -1,3 +1,4 @@
+# Licensed under GNU AGPL-3.0-only. See LICENSE.
 """Extract text, layout, and images from PDF pages."""
 
 import re

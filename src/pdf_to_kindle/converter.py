@@ -1,3 +1,4 @@
+# Licensed under GNU AGPL-3.0-only. See LICENSE.
 """Conversion pipeline shared by the command line and desktop app."""
 
 import re

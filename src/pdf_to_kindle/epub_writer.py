@@ -1,3 +1,4 @@
+# Licensed under GNU AGPL-3.0-only. See LICENSE.
 """Build a small EPUB 3 book from the parsed PDF structure."""
 
 from datetime import datetime, timezone

@@ -1,3 +1,4 @@
+# Licensed under GNU AGPL-3.0-only. See LICENSE.
 """Block classification and layout heuristics for extracted PDF text."""
 
 from statistics import median

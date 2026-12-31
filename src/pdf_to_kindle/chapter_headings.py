@@ -1,3 +1,4 @@
+# Licensed under GNU AGPL-3.0-only. See LICENSE.
 """Chapter label and typographic heading detection."""
 
 import re

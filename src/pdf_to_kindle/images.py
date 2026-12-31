@@ -1,3 +1,4 @@
+# Licensed under GNU AGPL-3.0-only. See LICENSE.
 """Convert extracted PDF images into formats that EPUB readers support."""
 
 import pymupdf

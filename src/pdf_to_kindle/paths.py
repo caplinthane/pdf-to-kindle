@@ -1,3 +1,4 @@
+# Licensed under GNU AGPL-3.0-only. See LICENSE.
 """Helpers for choosing non-overwriting output paths."""
 
 from pathlib import Path

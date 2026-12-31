@@ -106,7 +106,11 @@ The project is under active development. PDFs vary widely, so review results for
 
 ## License
 
-Copyright (C) 2026 caplinthane. The project code is licensed under [GNU GPL-3.0-only](LICENSE).
+Copyright (C) 2026 caplinthane.
+
+The project code is licensed under [GNU AGPL-3.0-only](LICENSE). You can redistribute it and/or modify it under the terms of the GNU Affero General Public License version 3 as published by the Free Software Foundation. This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+
+Section 13 of the license applies to network use. If you run a modified version as a network service, you must offer its source to users.
 
 Dependencies have separate license terms. PyMuPDF is available under AGPLv3 or a commercial license; PyQt is available under GPLv3 or a commercial license. Review and include applicable third-party notices when distributing a packaged app.
 
