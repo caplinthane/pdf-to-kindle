@@ -1,13 +1,13 @@
 """AZW3 exporter for EPUBs produced by this project."""
 
-from collections import defaultdict
-from hashlib import sha1
-from io import BytesIO
-from pathlib import Path
 import posixpath
 import re
 import struct
 import time
+from collections import defaultdict
+from hashlib import sha1
+from io import BytesIO
+from pathlib import Path
 from xml.etree import ElementTree
 from zipfile import BadZipFile, ZipFile
 
@@ -126,7 +126,9 @@ def _parse_epub(epub_path):
             package_data = archive.read(rootfile)
             package = ElementTree.fromstring(package_data)
         except (KeyError, StopIteration, ElementTree.ParseError) as error:
-            raise Azw3ExportError("EPUB is missing a readable package document.") from error
+            raise Azw3ExportError(
+                "EPUB is missing a readable package document."
+            ) from error
 
         manifest = {}
         spine_ids = []
@@ -167,10 +169,7 @@ def _parse_epub(epub_path):
                 and item.attrib.get("id") == unique_identifier_id
             ):
                 identifier = item.text.strip()
-            elif (
-                name == "meta"
-                and item.attrib.get("name", "").lower() == "cover"
-            ):
+            elif name == "meta" and item.attrib.get("name", "").lower() == "cover":
                 cover_id = item.attrib.get("content")
             elif (
                 name == "meta"
@@ -194,17 +193,25 @@ def _parse_epub(epub_path):
                 toc_root = ElementTree.fromstring(archive.read(toc_path))
                 documents.append((toc_path, toc_root))
             except (KeyError, ElementTree.ParseError) as error:
-                raise Azw3ExportError("Could not read the EPUB navigation document.") from error
+                raise Azw3ExportError(
+                    "Could not read EPUB navigation "
+                    f"{navigation_item['href']!r}: {error}."
+                ) from error
         for item_id in spine_ids:
             item = manifest.get(item_id)
             if not item or item["media_type"] not in {
-                "application/xhtml+xml", "text/html"
+                "application/xhtml+xml",
+                "text/html",
             }:
                 continue
             try:
-                documents.append((item["href"], ElementTree.fromstring(archive.read(item["href"]))))
+                documents.append(
+                    (item["href"], ElementTree.fromstring(archive.read(item["href"])))
+                )
             except (KeyError, ElementTree.ParseError) as error:
-                raise Azw3ExportError(f"Could not read EPUB content {item['href']!r}.") from error
+                raise Azw3ExportError(
+                    f"Could not read EPUB content {item['href']!r}: {error}."
+                ) from error
 
         if not documents:
             raise Azw3ExportError("EPUB has no readable XHTML in its spine.")
@@ -216,7 +223,9 @@ def _parse_epub(epub_path):
                 try:
                     stylesheets.append(archive.read(item["href"]).decode("utf-8"))
                 except (KeyError, UnicodeDecodeError) as error:
-                    raise Azw3ExportError("Could not read the EPUB stylesheet.") from error
+                    raise Azw3ExportError(
+                        "Could not read the EPUB stylesheet."
+                    ) from error
             elif item["media_type"].startswith("image/"):
                 try:
                     images.append(
@@ -229,9 +238,13 @@ def _parse_epub(epub_path):
                         )
                     )
                 except KeyError as error:
-                    raise Azw3ExportError(f"Missing EPUB image {item['href']!r}.") from error
+                    raise Azw3ExportError(
+                        f"Missing EPUB image {item['href']!r}."
+                    ) from error
 
-    toc_entries = _read_navigation_toc(toc_root, toc_path) if toc_root is not None else []
+    toc_entries = (
+        _read_navigation_toc(toc_root, toc_path) if toc_root is not None else []
+    )
     return (
         title,
         creator,
@@ -248,7 +261,11 @@ def _parse_epub(epub_path):
 def _read_navigation_toc(root, nav_path):
     if _local_name(root.tag) == "ncx":
         nav_map = next(
-            (element for element in root.iter() if _local_name(element.tag) == "navMap"),
+            (
+                element
+                for element in root.iter()
+                if _local_name(element.tag) == "navMap"
+            ),
             None,
         )
         entries = []
@@ -258,21 +275,35 @@ def _read_navigation_toc(root, nav_path):
                 if _local_name(point.tag) != "navPoint":
                     continue
                 label = next(
-                    (element for element in point if _local_name(element.tag) == "navLabel"),
+                    (
+                        element
+                        for element in point
+                        if _local_name(element.tag) == "navLabel"
+                    ),
                     None,
                 )
                 target = next(
-                    (element for element in point if _local_name(element.tag) == "content"),
+                    (
+                        element
+                        for element in point
+                        if _local_name(element.tag) == "content"
+                    ),
                     None,
                 )
-                text = " ".join("".join(label.itertext()).split()) if label is not None else ""
+                text = (
+                    " ".join("".join(label.itertext()).split())
+                    if label is not None
+                    else ""
+                )
                 src = target.attrib.get("src", "") if target is not None else ""
                 target_path, separator, fragment = src.partition("#")
                 if text and src:
                     entries.append(
                         {
                             "label": text,
-                            "path": _safe_member_name(nav_path, target_path) if target_path else nav_path,
+                            "path": _safe_member_name(nav_path, target_path)
+                            if target_path
+                            else nav_path,
                             "fragment": fragment if separator else "",
                             "depth": depth,
                         }
@@ -285,7 +316,8 @@ def _read_navigation_toc(root, nav_path):
 
     toc_nav = next(
         (
-            element for element in root.iter()
+            element
+            for element in root.iter()
             if _local_name(element.tag) == "nav"
             and any(
                 _local_name(name) == "type" and value == "toc"
@@ -313,7 +345,9 @@ def _read_navigation_toc(root, nav_path):
                 entries.append(
                     {
                         "label": " ".join("".join(anchor.itertext()).split()),
-                        "path": _safe_member_name(nav_path, target) if target else nav_path,
+                        "path": _safe_member_name(nav_path, target)
+                        if target
+                        else nav_path,
                         "fragment": fragment if separator else "",
                         "depth": depth,
                     }
@@ -381,7 +415,9 @@ def _cover_thumbnail(image_data):
     except ImportError:
         return image_data
     except Exception as error:
-        raise Azw3ExportError(f"Could not create the cover thumbnail: {error}") from error
+        raise Azw3ExportError(
+            f"Could not create the cover thumbnail: {error}"
+        ) from error
 
 
 def _image_resource_layout(images):
@@ -413,9 +449,7 @@ def _as_kindle_html(element):
         if tag in {"article", "aside", "footer", "header", "main", "nav", "section"}:
             tag = "div"
         item.tag = tag
-        item.attrib = {
-            _local_name(name): value for name, value in item.attrib.items()
-        }
+        item.attrib = {_local_name(name): value for name, value in item.attrib.items()}
 
     return ElementTree.tostring(element, encoding="unicode", method="xml")
 
@@ -446,7 +480,9 @@ def _render_content(documents, stylesheet, images, image_numbers):
         document_anchor_ids[document_path] = ids
 
     for document_path, root in documents:
-        body = next((node for node in root.iter() if _local_name(node.tag) == "body"), None)
+        body = next(
+            (node for node in root.iter() if _local_name(node.tag) == "body"), None
+        )
         if body is None:
             continue
         document_index = next(
@@ -465,11 +501,15 @@ def _render_content(documents, stylesheet, images, image_numbers):
                         if target in image_numbers and attribute == "src":
                             image_number, media_type = image_numbers[target]
                             element.attrib[attribute] = (
-                                "kindle:embed:" + _base32_resource(image_number)
-                                + "?mime=" + media_type
+                                "kindle:embed:"
+                                + _base32_resource(image_number)
+                                + "?mime="
+                                + media_type
                             )
                         elif target in document_anchor_ids:
-                            replacement = anchor_ids.get((target, fragment if separator else ""))
+                            replacement = anchor_ids.get(
+                                (target, fragment if separator else "")
+                            )
                             if replacement:
                                 element.attrib[attribute] = "#" + replacement
                     elif separator:
@@ -478,7 +518,9 @@ def _render_content(documents, stylesheet, images, image_numbers):
                             element.attrib[attribute] = "#" + replacement
                 original_id = element.attrib.get("id")
                 if original_id:
-                    element.attrib["id"] = document_anchor_ids[document_path][original_id]
+                    element.attrib["id"] = document_anchor_ids[document_path][
+                        original_id
+                    ]
             body_parts.append(_as_kindle_html(node))
 
     if not body_parts:
@@ -487,13 +529,16 @@ def _render_content(documents, stylesheet, images, image_numbers):
     style = (
         '<link rel="stylesheet" type="text/css" '
         'href="kindle:flow:0001?mime=text/css" />'
-        if stylesheet else ""
+        if stylesheet
+        else ""
     )
     skeleton = (
         '<?xml version="1.0" encoding="utf-8"?>'
         '<html xmlns="http://www.w3.org/1999/xhtml"><head>'
-        '<meta charset="utf-8" />' + style + '</head><body aid="0000">'
-        + ' '
+        '<meta charset="utf-8" />'
+        + style
+        + '</head><body aid="0000">'
+        + " "
         + "</body></html>"
     )
     return (
@@ -565,7 +610,9 @@ def _build_text_record_trailers(toc_entries, record_ranges):
                         and candidate_entry["parent"] == current_entry["parent"]
                         and (not siblings or candidate_index == siblings[-1][0] + 1)
                     ):
-                        siblings.append((candidate_index, candidate_entry, candidate[2]))
+                        siblings.append(
+                            (candidate_index, candidate_entry, candidate[2])
+                        )
                         remaining.remove(candidate)
                     elif siblings:
                         break
@@ -654,7 +701,9 @@ def _build_index_records(tag_entries, index_entries, last_key, cnc_entries=()):
     geometry = _align4(bytes((len(key_bytes),)) + key_bytes + _u16(len(index_entries)))
     idxt_offset = 192 + len(tagx) + len(geometry)
     struct.pack_into(">I", header, 20, idxt_offset)
-    header_record = bytes(header) + tagx + geometry + _align4(b"IDXT" + _u16(192 + len(tagx)))
+    header_record = (
+        bytes(header) + tagx + geometry + _align4(b"IDXT" + _u16(192 + len(tagx)))
+    )
 
     entry_blob = b"".join(index_entries)
     data_header = bytearray(192)
@@ -662,7 +711,7 @@ def _build_index_records(tag_entries, index_entries, last_key, cnc_entries=()):
     struct.pack_into(">I", data_header, 4, 192)
     struct.pack_into(">I", data_header, 12, 1)
     struct.pack_into(">I", data_header, 24, len(index_entries))
-    data_header[28:36] = b"\xFF" * 8
+    data_header[28:36] = b"\xff" * 8
     idxt = b"IDXT"
     position = 192
     for entry in index_entries:
@@ -733,9 +782,15 @@ def _build_ncx_index(entries, chunk_insert, chunk_ranges):
 
     records, _ = _build_index_records(
         [
-            (1, 1, 1, 0), (2, 1, 2, 0), (3, 1, 4, 0), (4, 1, 8, 0),
-            (21, 1, 16, 0), (22, 1, 32, 0), (23, 1, 64, 0),
-            (6, 2, 128, 0), (0, 0, 0, 1),
+            (1, 1, 1, 0),
+            (2, 1, 2, 0),
+            (3, 1, 4, 0),
+            (4, 1, 8, 0),
+            (21, 1, 16, 0),
+            (22, 1, 32, 0),
+            (23, 1, 64, 0),
+            (6, 2, 128, 0),
+            (0, 0, 0, 1),
         ],
         index_entries,
         f"{len(index_entries) - 1:02d}",
@@ -761,7 +816,9 @@ def _build_guide_index(toc_entries, toc_start):
         labels.append(label)
         encoded_key = key.encode("ascii")
         index_entries.append(
-            bytes((len(encoded_key),)) + encoded_key + b"\x03"
+            bytes((len(encoded_key),))
+            + encoded_key
+            + b"\x03"
             + _encode_index_integer(cnc_offset)
             + _encode_index_integer(0)
             + _encode_index_integer(position - toc_start)
@@ -839,7 +896,9 @@ def _build_kf8_indexes(skeleton, fragment_chunks):
     insert_at = len(skeleton) - len(b"</body></html>")
     label = "SKEL0000000000"
     skel_entry = (
-        bytes((len(label),)) + label.encode("ascii") + b"\x0A"
+        bytes((len(label),))
+        + label.encode("ascii")
+        + b"\x0a"
         + _encode_index_integer(len(fragment_chunks))
         + _encode_index_integer(len(fragment_chunks))
         + _encode_index_integer(0)
@@ -859,7 +918,9 @@ def _build_kf8_indexes(skeleton, fragment_chunks):
         insert_position = insert_at + start
         chunk_label = f"{insert_position:010d}"
         chunk_entries.append(
-            bytes((len(chunk_label),)) + chunk_label.encode("ascii") + b"\x0F"
+            bytes((len(chunk_label),))
+            + chunk_label.encode("ascii")
+            + b"\x0f"
             + _encode_index_integer(0)
             + _encode_index_integer(0)
             + _encode_index_integer(sequence)
@@ -897,7 +958,9 @@ def _pdb_record(title, records):
     record_table = bytearray()
     for index, record in enumerate(records):
         record_table.extend(_u32(offset))
-        record_table.extend(bytes((0, (index >> 16) & 0xFF, (index >> 8) & 0xFF, index & 0xFF)))
+        record_table.extend(
+            bytes((0, (index >> 16) & 0xFF, (index >> 8) & 0xFF, index & 0xFF))
+        )
         offset += len(record)
 
     return bytes(header) + bytes(record_table) + b"\x00\x00" + b"".join(records)
@@ -1005,8 +1068,8 @@ def _build_records(
     main_flow = skeleton + fragment
     content = main_flow + stylesheet_flow
     fragment_chunks = _split_kf8_chunks(fragment)
-    chunk_records, skeleton_records, _, _, insert_at, chunk_ranges = (
-        _build_kf8_indexes(skeleton, fragment_chunks)
+    chunk_records, skeleton_records, _, _, insert_at, chunk_ranges = _build_kf8_indexes(
+        skeleton, fragment_chunks
     )
     flow_ranges = [(0, len(main_flow))]
     if stylesheet_flow:
@@ -1053,7 +1116,8 @@ def _build_records(
     ncx_records = _build_ncx_index(resolved_toc, insert_at, chunk_ranges)
     tbs_trailers = (
         _build_text_record_trailers(resolved_toc, record_ranges)
-        if ncx_records else [b""] * len(text_records)
+        if ncx_records
+        else [b""] * len(text_records)
     )
     text_records = [
         record + b"\x00" + trailer
@@ -1071,7 +1135,8 @@ def _build_records(
     )
     ncx_index = (
         skeleton_index + len(skeleton_records) + len(guide_records)
-        if ncx_records else 0xFFFFFFFF
+        if ncx_records
+        else 0xFFFFFFFF
     )
     first_resource_record = (
         skeleton_index + len(skeleton_records) + len(guide_records) + len(ncx_records)
@@ -1103,7 +1168,9 @@ def _build_records(
     struct.pack_into(">I", mobi, 4, len(mobi))
     struct.pack_into(">I", mobi, 8, 2)
     struct.pack_into(">I", mobi, 12, 65001)
-    struct.pack_into(">I", mobi, 16, int.from_bytes(sha1(title.encode("utf-8")).digest()[:4], "big"))
+    struct.pack_into(
+        ">I", mobi, 16, int.from_bytes(sha1(title.encode("utf-8")).digest()[:4], "big")
+    )
     struct.pack_into(">I", mobi, 20, 8)
     for offset in range(24, 64, 4):
         struct.pack_into(">I", mobi, offset, 0xFFFFFFFF)
@@ -1113,7 +1180,9 @@ def _build_records(
     struct.pack_into(">I", mobi, 76, 9)
     struct.pack_into(">I", mobi, 88, 8)
     struct.pack_into(">I", mobi, 92, first_resource_record if resources else 0xFFFFFFFF)
-    exth_flags = 0x1050 if any(resource.startswith(b"FONT") for resource in resources) else 0x50
+    exth_flags = (
+        0x1050 if any(resource.startswith(b"FONT") for resource in resources) else 0x50
+    )
     struct.pack_into(">I", mobi, 112, exth_flags)
     struct.pack_into(">I", mobi, 148, 0xFFFFFFFF)
     struct.pack_into(">I", mobi, 152, 0xFFFFFFFF)
@@ -1127,7 +1196,8 @@ def _build_records(
     struct.pack_into(">I", mobi, 212, 0)
     struct.pack_into(">I", mobi, 216, 0xFFFFFFFF)
     struct.pack_into(">I", mobi, 220, 0xFFFFFFFF)
-    # Text records carry overlap markers and chapter-index trailers when TOC entries exist.
+    # Text records carry overlap markers and chapter-index trailers
+    # when TOC entries exist.
     struct.pack_into(">I", mobi, 224, 3 if ncx_records else 1)
     struct.pack_into(">I", mobi, 228, ncx_index)
     struct.pack_into(">I", mobi, 232, fragment_index)
@@ -1141,12 +1211,21 @@ def _build_records(
 
     record_zero = bytes(palm_doc) + bytes(mobi) + exth + title_bytes + bytes(8192)
     fdst = (
-        b"FDST" + _u32(12) + _u32(len(flow_ranges))
+        b"FDST"
+        + _u32(12)
+        + _u32(len(flow_ranges))
         + b"".join(_u32(start) + _u32(end) for start, end in flow_ranges)
     )
-    flis = bytes.fromhex("464c4953000000080041000000000000ffffffff000100030000000300000001ffffffff")
+    flis = bytes.fromhex(
+        "464c4953000000080041000000000000ffffffff000100030000000300000001ffffffff"
+    )
     fcis = (
-        b"FCIS" + _u32(20) + _u32(16) + _u32(2) + _u32(0) + _u32(len(content))
+        b"FCIS"
+        + _u32(20)
+        + _u32(16)
+        + _u32(2)
+        + _u32(0)
+        + _u32(len(content))
         + bytes.fromhex("00000000000000280000000000000028000000080001000100000000")
     )
     eof = bytes.fromhex("e98e0d0a")

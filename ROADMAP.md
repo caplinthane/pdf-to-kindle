@@ -1,0 +1,156 @@
+# Improvement Roadmap
+
+This roadmap comes from a full run of the converter on 1,136 PDFs in a
+personal library (see "Evaluation" below). Each step became a feature branch,
+with tests, merged into `main` with `--no-ff`.
+
+## Goals
+
+1. Clean output text: no ligature glyphs, soft hyphens, or line-end hyphens.
+2. Reliable chapter and section structure, with more than one EPUB file.
+3. No silent image loss.
+4. Small, focused modules with tests for each part.
+5. Automated checks on every push.
+
+## Done (merged)
+
+| Branch | Change | Tests added |
+| --- | --- | --- |
+| `feature/text-cleanup` | New `text_cleanup.py`: expand ligatures, remove soft hyphens and bad characters, undo line-end hyphenation. Used in extraction and EPUB rendering. | `tests/test_text_cleanup.py` |
+| `feature/image-handling` | New `images.py`: ignore masks with the wrong size, convert CMYK and other colours to RGB, warn when an image is skipped. | `tests/test_images.py` |
+| `feature/outline-chapters` | New `outline.py`: read the PDF table of contents and use it for sections before font-size chapter guesses. | `tests/test_outline.py` |
+| `feature/epub-split` | One XHTML file, manifest item, spine item, and navigation link per section. | `tests/test_epub_writer.py` |
+| `feature/integration-tests` | End-to-end test: generate a PDF, convert to EPUB and AZW3, validate AZW3. | `tests/test_converter.py` |
+| `feature/ci-lint` | Fix all ruff findings, format code, add GitHub Actions CI (`ruff check`, `ruff format --check`, `pytest`). | CI |
+| `feature/split-main` | Split `main.py` (1,146 lines) into `heuristics.py`, `extraction.py`, `structure.py`; `main.py` is a thin CLI with re-exports. | existing tests |
+| `docs/readme-roadmap` | README feature list, development commands, this roadmap. | docs |
+| `feature/layout-tests` | Tests for `reconstruct_visual_lines`, `segment_stanzas`, and AZW3 validation error paths. | `tests/test_layout.py`, `tests/test_azw3_validation.py` |
+| `feature/ocr-fallback` | New `ocr.py`: optional OCR with Tesseract through PyMuPDF for scanned pages, off by default; GUI checkbox and OCR page count in the result. | `tests/test_ocr.py` |
+| `feature/split-large-sections` | Sections over 500 KB split at element boundaries into parts; each part gets its own XHTML file and contents entry ("Title (part 2 of 3)"). | `tests/test_epub_writer.py` |
+| `feature/stanza-hyphenation` | Join words broken with a hyphen at the end of a stanza line (15,236 of 16,646 left cases were of this kind). | `tests/test_epub_writer.py` |
+
+## Next phases
+
+### Phase 1: text quality (mostly done)
+
+- [x] Ligatures, soft hyphens, control characters, U+FFFD.
+- [x] Line-end hyphenation.
+- [ ] Remove repeated page headers and footers by pattern (same line on many
+  pages), not only by the 70 pt top margin rule.
+- [ ] Detect dot leaders and index tables.
+- [ ] Optional OCR cleanup list for common scan errors ("vvith" -> "with").
+
+### Phase 2: structure
+
+- [x] PDF outline first.
+- [x] Split sections over about 500 KB into parts (107 books had one section
+  over 500 KB; the largest is 9 MB).
+- [x] Join hyphenated lines across block and page boundaries (stanza lines).
+- [ ] Join "word- word" inside one PDF line where the space is not a real
+  compound break such as "two- and three-child".
+- [ ] Use outline levels to nest `h2` inside chapter sections.
+- [ ] Normalise chapter labels from the PDF font size relative to body text
+  (remove the fixed 35/20/16 pt thresholds).
+- [ ] Better poetry detection: a chapter with short lines and no paragraph
+  indents should use stanza markup, even when no canto heading exists.
+- [ ] Keep front matter (title page, copyright) in its own section.
+
+### Phase 3: images and output
+
+- [x] Image mask size mismatch and unsupported colours.
+- [x] One XHTML file per section.
+- [ ] Record image warnings in the conversion result, not only stdout
+  (450 images had a mask size mismatch and 9 had another problem).
+- [ ] Report unreadable PDF files to the user (4 files in this library could
+  not be opened).
+- [ ] Language from metadata instead of hard-coded `en`.
+- [ ] Run `epubcheck` in CI on a sample output.
+
+### Phase 4: scanned PDFs
+
+- [x] Detect pages with no text layer but with images (67 books in this
+  library need OCR; 33 have no text at all).
+- [x] Add an optional OCR fallback with Tesseract through PyMuPDF
+  (`feature/ocr-fallback`). It is off by default and needs Tesseract.
+- [x] Report OCR use in the GUI and in the result (`ocr_pages`).
+- [ ] Run OCR on the 67 scanned books when Tesseract is installed and check
+  the text quality.
+
+### Phase 5: performance and code quality
+
+- [x] Module split and test coverage for new code.
+- [x] Lint, format, CI.
+- [ ] Profile the slowest books (the slowest took 2,046 s for 660 pages) and
+  reduce repeated work in block analysis and image conversion.
+- [x] Add module-level tests for `heuristics.py` layout functions
+  (`reconstruct_visual_lines`, `segment_stanzas`).
+- [x] Add tests for `azw3_validation.py` error paths.
+- [ ] Parallel batch conversion in the GUI (worker processes).
+
+## Test coverage plan
+
+- Unit tests for pure helpers: text cleanup, roman numerals, block classes,
+  outline reading, image conversion, section grouping.
+- Archive tests: EPUB zip basics, XML parse, manifest, spine, navigation.
+- End-to-end test: generated PDF -> EPUB + AZW3 -> AZW3 validation.
+- Next: layout heuristics and AZW3 error paths.
+
+## Merge process
+
+1. Branch from `main`: `feature/<name>`.
+2. Add code and tests for that one change.
+3. Run `ruff check src tests`, `ruff format --check src tests`, `pytest`.
+4. Merge into `main` with `--no-ff` and a short merge message.
+
+## Evaluation
+
+Run on 1,136 PDFs in `~/Desktop/DOWNLOADED BOOKS` with the improved code.
+Outputs are in `/home/caplin/p2k_eval2/out`; one JSON result per book is in
+`/home/caplin/p2k_eval2/results`.
+
+### Results
+
+- 1,132 of 1,136 converted to EPUB and AZW3 and passed AZW3 validation.
+- 4 PDFs could not be opened (damaged files): Constraint Processing, Fundamentals
+  of Computational Neuroscience, Linear Programming and Theory of Games,
+  Mocked with Death.
+- Total conversion time: 35,951 s (about 10 hours of CPU time with 8 workers).
+  Median: 7.0 s per book. The slowest books took 2,046 s (660 pages), 1,957 s
+  (930 pages), and 1,686 s (842 pages).
+- Word recall from PDF to EPUB: median near 1.0. 3 books have recall below
+  0.90, all image-only scans.
+
+### Quality after the changes
+
+| Measure | Count |
+| --- | --- |
+| Ligature glyphs | 0 files |
+| Soft hyphens | 0 files |
+| Bad characters (U+FFFD, control chars) | 0 files |
+| End-of-line hyphenation left | 31 files, 16,638 cases |
+| No `h1` heading | 163 books |
+| One section only | 122 books |
+| One section over 500 KB | 107 books (largest 9.1 MB) |
+| Stanza markup used | 156 books |
+| Books with images | 1,120 (122,976 images) |
+| Image mask warnings (image kept) | 450 images in 16 books |
+| Needs OCR (no text or image-only pages) | 67 books (33 have no text) |
+
+### Before and after (171 books run with old and new code)
+
+| Measure | Old code | New code |
+| --- | --- | --- |
+| No heading | 91 | 20 |
+| One section only | 87 | 18 |
+| Ligature files | 15 | 0 |
+| Hyphenation cases | 28,582 | 1,664 |
+| Files with a section over 500 KB | 86 | 17 |
+| Stanza books | 21 | 21 |
+
+### Next from these results
+
+1. OCR fallback for the 67 scanned books.
+2. Split large sections and remove hyphenation across block and page boundaries.
+3. Heading detection for the 163 books without a heading (no outline and no
+  detected chapter label).
+4. Reduce conversion time for large illustrated books.
