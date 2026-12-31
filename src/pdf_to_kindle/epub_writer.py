@@ -9,6 +9,10 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
 from .text_cleanup import clean_text, join_lines
 
+# Large single XHTML files are slow to open on e-readers. Split any section
+# that grows past this size at element boundaries.
+MAX_SECTION_BYTES = 500 * 1024
+
 
 def _escape_xml(value):
     text = clean_text(str(value))
@@ -270,6 +274,37 @@ def _book_sections(structure, image_paths):
     )
 
 
+def _split_body(body, max_bytes=MAX_SECTION_BYTES):
+    """Split a body on element lines so no part is larger than max_bytes."""
+    parts = []
+    current = []
+    current_size = 0
+    for line in body.split("\n"):
+        line_size = len(line.encode("utf-8")) + 1
+        if current and current_size + line_size > max_bytes:
+            parts.append("\n".join(current))
+            current = []
+            current_size = 0
+        current.append(line)
+        current_size += line_size
+    if current:
+        parts.append("\n".join(current))
+    return parts or [""]
+
+
+def _split_sections(sections, max_bytes=MAX_SECTION_BYTES):
+    """Split sections over max_bytes and label each part in the contents list."""
+    result = []
+    for title, body in sections:
+        parts = _split_body(body, max_bytes)
+        if len(parts) == 1:
+            result.append((title, body))
+            continue
+        for index, part in enumerate(parts, start=1):
+            result.append((f"{title} (part {index} of {len(parts)})", part))
+    return result
+
+
 def _xhtml_document(title, body, stylesheet=True):
     stylesheet_link = (
         '<link rel="stylesheet" type="text/css" href="styles.css" />'
@@ -390,7 +425,9 @@ def write_epub(structure, title, creator, output_path):
         ):
             images[asset_path]["is_cover"] = True
 
-    sections = _book_sections(structure, image_paths)
+    sections = _split_sections(
+        _book_sections(structure, image_paths), MAX_SECTION_BYTES
+    )
     if not sections:
         raise ValueError("No readable content was found for the EPUB.")
 

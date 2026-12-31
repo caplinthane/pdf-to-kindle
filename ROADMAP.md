@@ -26,6 +26,7 @@ with tests, merged into `main` with `--no-ff`.
 | `docs/readme-roadmap` | README feature list, development commands, this roadmap. | docs |
 | `feature/layout-tests` | Tests for `reconstruct_visual_lines`, `segment_stanzas`, and AZW3 validation error paths. | `tests/test_layout.py`, `tests/test_azw3_validation.py` |
 | `feature/ocr-fallback` | New `ocr.py`: optional OCR with Tesseract through PyMuPDF for scanned pages, off by default; GUI checkbox and OCR page count in the result. | `tests/test_ocr.py` |
+| `feature/split-large-sections` | Sections over 500 KB split at element boundaries into parts; each part gets its own XHTML file and contents entry ("Title (part 2 of 3)"). | `tests/test_epub_writer.py` |
 
 ## Next phases
 
@@ -41,7 +42,7 @@ with tests, merged into `main` with `--no-ff`.
 ### Phase 2: structure
 
 - [x] PDF outline first.
-- [ ] Split sections over about 500 KB into parts (107 books have one section
+- [x] Split sections over about 500 KB into parts (107 books had one section
   over 500 KB; the largest is 9 MB).
 - [ ] Join hyphenated lines across block and page boundaries (31 books still
   have hyphenation, 16,638 cases in total).

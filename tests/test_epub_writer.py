@@ -5,7 +5,7 @@ from zipfile import ZIP_STORED, ZipFile
 
 import pytest
 
-from pdf_to_kindle.epub_writer import write_epub
+from pdf_to_kindle.epub_writer import MAX_SECTION_BYTES, _split_sections, write_epub
 
 
 def _block(page, text):
@@ -79,3 +79,39 @@ class TestWriteEpub:
     def test_empty_structure_raises(self, tmp_path):
         with pytest.raises(ValueError):
             write_epub({"content_blocks": []}, "T", "", tmp_path / "x.epub")
+
+
+class TestSplitSections:
+    def test_small_section_is_unchanged(self):
+        sections = [("One", "<h1>One</h1>\n<p>short</p>")]
+        assert _split_sections(sections, max_bytes=MAX_SECTION_BYTES) == sections
+
+    def test_large_section_splits_on_element_lines(self):
+        body = "<h1>Big</h1>\n" + "\n".join(f"<p>{'word ' * 20}</p>" for _ in range(10))
+        parts = _split_sections([("Big", body)], max_bytes=200)
+        assert len(parts) > 1
+        titles = [title for title, _ in parts]
+        assert titles[0] == f"Big (part 1 of {len(parts)})"
+        assert titles[-1] == f"Big (part {len(parts)} of {len(parts)})"
+        for _, part in parts:
+            for line in part.split("\n"):
+                assert line.startswith("<") and line.endswith(">")
+        joined = "\n".join(part for _, part in parts)
+        assert joined == body
+
+    def test_epub_gets_one_file_per_part(self, tmp_path):
+        body = "\n".join(f"<p>{'x' * 100}</p>" for _ in range(40))
+        with pytest.MonkeyPatch.context() as patch:
+            import pdf_to_kindle.epub_writer as module
+
+            patch.setattr(module, "MAX_SECTION_BYTES", 500)
+            _, files = _read_epub(
+                tmp_path,
+                {"content_blocks": [_block(1, body)], "chapters": [], "cantos": []},
+            )
+        section_files = sorted(n for n in files if "section-" in n)
+        assert len(section_files) > 1
+        nav = files["OEBPS/nav.xhtml"].decode()
+        assert "(part 1 of " in nav
+        for name in section_files:
+            assert len(files[name]) < 2000
