@@ -183,9 +183,52 @@ def _render_chapter(chapter, index, image_paths):
     return "\n".join(part for part in body if part)
 
 
+def _group_blocks_by_outline(blocks, outline_sections):
+    """Assign each content block to the latest outline entry at or before it."""
+    entries = sorted(outline_sections, key=lambda entry: entry["page"])
+    if not entries:
+        return []
+    grouped = []
+    current_entry_id = None
+    current_entry = None
+    current_blocks = []
+    for block in blocks:
+        page = block.get("page", 0)
+        match = None
+        for entry in entries:
+            if entry["page"] <= page:
+                match = entry
+            else:
+                break
+        entry_id = id(match) if match is not None else None
+        if not grouped or entry_id != current_entry_id:
+            current_entry_id = entry_id
+            current_entry = match
+            current_blocks = []
+            grouped.append((current_entry, current_blocks))
+        current_blocks.append(block)
+    return grouped
+
+
+def _render_outline_sections(structure, image_paths):
+    outline_sections = structure.get("outline_sections", [])
+    content_blocks = structure.get("content_blocks", [])
+    sections = []
+    for entry, blocks in _group_blocks_by_outline(content_blocks, outline_sections):
+        title = entry["title"] if entry is not None else "Front matter"
+        body = _render_blocks(blocks, image_paths)
+        if not body:
+            continue
+        if entry is not None:
+            body = f"<h1>{_escape_xml(title)}</h1>\n{body}"
+        sections.append((title, body))
+    return sections
+
+
 def _book_sections(structure, image_paths):
     cantos = structure.get("cantos", [])
     chapters = structure.get("chapters", [])
+    outline_sections = structure.get("outline_sections", [])
 
     if cantos:
         sections = []
@@ -199,6 +242,11 @@ def _book_sections(structure, image_paths):
             title = title or f"Canto {canto['number']}"
             sections.append((title, _render_canto(canto, image_paths)))
         return sections
+
+    if len(outline_sections) >= 2:
+        outline_book_sections = _render_outline_sections(structure, image_paths)
+        if len(outline_book_sections) >= 2:
+            return outline_book_sections
 
     if chapters:
         content_blocks = structure.get("content_blocks", [])
