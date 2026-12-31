@@ -3,6 +3,17 @@
 import pymupdf
 
 SUPPORTED_FORMATS = {"jpeg", "png"}
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+
+
+def _is_supported_png(data):
+    """Return True when data is a PNG in a colour type that EPUB allows."""
+    return (
+        isinstance(data, (bytes, bytearray))
+        and data[:8] == PNG_SIGNATURE
+        and len(data) > 25
+        and data[25] in (0, 2, 3, 6)
+    )
 
 
 def _normalise_format(image_format):
@@ -36,6 +47,8 @@ def prepare_image(image_data, mask_data=None, image_format=""):
 
     if image_format == "jpeg" and not mask_data:
         return image_data, "jpeg", warnings
+    if image_format == "png" and not mask_data and _is_supported_png(image_data):
+        return image_data, "png", warnings
 
     try:
         pixmap = pymupdf.Pixmap(image_data)
