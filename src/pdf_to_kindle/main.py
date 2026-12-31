@@ -6,7 +6,7 @@ from pathlib import Path
 from .azw3_validation import validate_azw3
 from .azw3_writer import Azw3ExportError, write_azw3
 from .epub_writer import default_epub_path, write_epub
-from .extraction import extract_pdf
+from .extraction import PdfOpenError, extract_pdf
 from .heuristics import (
     classify_block,
     detect_canto_headings,
@@ -35,7 +35,11 @@ __all__ = [
 
 def main():
     filename = input("Enter PDF filename: ")
-    document, extracted_blocks, extraction_time = extract_pdf(filename)
+    try:
+        document, extracted_blocks, extraction_time = extract_pdf(filename)
+    except (PdfOpenError, FileNotFoundError) as error:
+        print(f"Could not convert: {error}")
+        return 1
     structure = analyze_structure(extracted_blocks, document)
     metadata = document.metadata or {}
     title = metadata.get("title") or Path(filename).stem

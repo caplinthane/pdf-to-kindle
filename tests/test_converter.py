@@ -107,6 +107,18 @@ class TestConvertPdf:
             {"page": 1, "message": message, "skipped": False}
         ]
 
+    def test_damaged_pdf_has_clear_error(self, tmp_path):
+        damaged = tmp_path / "damaged.pdf"
+        damaged.write_bytes(b"not a pdf")
+        try:
+            convert_pdf(damaged, tmp_path / "out")
+        except ValueError as error:
+            message = str(error)
+            assert "damaged.pdf" in message
+            assert "damaged or is not a PDF" in message
+        else:
+            raise AssertionError("PdfOpenError was not raised")
+
     def test_missing_pdf_raises(self, tmp_path):
         try:
             convert_pdf(tmp_path / "missing.pdf", tmp_path / "out")
