@@ -2,6 +2,7 @@
 
 import pytest
 
+from pdf_to_kindle.heuristics import detect_fiction_chapter_headings
 from pdf_to_kindle.main import (
     classify_block,
     is_valid_roman_numeral,
@@ -100,3 +101,40 @@ class TestNormaliseCanto:
     def test_passthrough(self):
         assert normalise_canto_numeral("CIV") == "CIV"
         assert normalise_canto_numeral("  xii  ") == "XII"
+
+
+class _MarkerPage:
+    def __init__(self):
+        self.rect = type("Rect", (), {"height": 800, "width": 600})()
+
+
+class _MarkerDocument:
+    def __getitem__(self, index):
+        return _MarkerPage()
+
+
+def _marker_block(page, marker):
+    bbox = (72, 60, 120, 84)
+    return {
+        "page": page,
+        "category": "body",
+        "text": marker,
+        "lines": [marker],
+        "line_details": [{"text": marker, "bbox": bbox}],
+        "font_size": 24,
+        "fonts": ["Times"],
+        "bbox": bbox,
+        "spans": [{"text": marker, "size": 24, "bbox": bbox, "font": "Times"}],
+    }
+
+
+class TestFictionChapterHeadings:
+    def test_long_numbered_sequence_picks_increasing_run(self):
+        blocks = [_marker_block(page, str(page)) for page in range(1, 31)]
+        blocks.append(_marker_block(35, "5"))
+        headings = detect_fiction_chapter_headings(blocks, _MarkerDocument())
+        assert [item["value"] for item in headings] == list(range(1, 31))
+
+    def test_short_sequence_is_rejected(self):
+        blocks = [_marker_block(1, "1"), _marker_block(2, "2")]
+        assert detect_fiction_chapter_headings(blocks, _MarkerDocument()) == []

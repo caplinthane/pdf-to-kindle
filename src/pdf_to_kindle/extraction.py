@@ -10,6 +10,85 @@ from .images import prepare_image
 from .ocr import ocr_page_data, page_needs_ocr
 from .text_cleanup import clean_text
 
+# Text-only extraction flags. By default "dict" extraction also decodes every
+# image on the page, which is slow for scans and large photos. Images are
+# decoded later, and only when they are kept for the EPUB.
+_TEXT_FLAGS = pymupdf.TEXTFLAGS_DICT & ~pymupdf.TEXT_PRESERVE_IMAGES
+
+
+def _collect_image_blocks(document, page, page_number, page_rect, has_page_text):
+    """Return EPUB image blocks for one page without decoding skipped images."""
+    page_area = page_rect.width * page_rect.height
+    try:
+        placements = [bbox for kind, bbox in page.get_bboxlog() if kind == "fill-image"]
+    except Exception:
+        placements = []
+    if not placements:
+        return []
+
+    def is_full_page(bbox):
+        width = max(0, bbox[2] - bbox[0])
+        height = max(0, bbox[3] - bbox[1])
+        return bool(page_area and width * height / page_area >= 0.85)
+
+    def should_skip(bbox):
+        return is_full_page(bbox) and has_page_text and page_number != 1
+
+    if all(should_skip(bbox) for bbox in placements):
+        return []
+
+    try:
+        page_images = page.get_images(full=True)
+    except Exception:
+        page_images = []
+    if len(placements) == 1 and len(page_images) == 1:
+        items = [(page_images[0][0], placements[0], {})]
+    else:
+        try:
+            infos = page.get_image_info(xrefs=True, hashes=False)
+        except Exception:
+            infos = []
+        items = [
+            (info.get("xref"), info.get("bbox", (0, 0, 0, 0)), info) for info in infos
+        ]
+
+    blocks = []
+    for xref, bbox, info in items:
+        if should_skip(bbox) or not isinstance(xref, int) or xref <= 0:
+            continue
+        try:
+            extracted = document.extract_image(xref)
+        except Exception:
+            continue
+        if not isinstance(extracted, dict) or not isinstance(
+            extracted.get("image"), bytes
+        ):
+            continue
+        mask_data = None
+        smask = extracted.get("smask")
+        if smask:
+            try:
+                mask = document.extract_image(smask)
+            except Exception:
+                mask = None
+            if isinstance(mask, dict) and isinstance(mask.get("image"), bytes):
+                mask_data = mask["image"]
+        image_block = {
+            "type": 1,
+            "image": extracted["image"],
+            "ext": extracted.get("ext", ""),
+            "mask": mask_data,
+            "bbox": tuple(bbox),
+            "width": extracted.get("width", info.get("width")),
+            "height": extracted.get("height", info.get("height")),
+        }
+        block = _extract_epub_image_block(
+            image_block, page_number, page_rect, has_page_text
+        )
+        if block is not None:
+            blocks.append(block)
+    return blocks
+
 
 def _extract_epub_image_block(image_block, page_number, page_rect, has_page_text):
     image_data = image_block.get("image")
@@ -80,7 +159,7 @@ def extract_pdf(filename, progress_callback=None, ocr=False, stats=None):
             progress_callback(page_index + 1, page_count)
         # uses dictionary extraction to retain font, size, and position
         # information that plain text extraction would otherwise discard
-        page_data = page.get_text("dict")
+        page_data = page.get_text("dict", flags=_TEXT_FLAGS)
 
         if not isinstance(page_data, dict):
             continue
@@ -105,14 +184,6 @@ def extract_pdf(filename, progress_callback=None, ocr=False, stats=None):
 
         for block in page_data["blocks"]:
             if block.get("type") == 1:
-                image_data = _extract_epub_image_block(
-                    block,
-                    page_index + 1,
-                    page_rect,
-                    has_page_text,
-                )
-                if image_data is not None:
-                    extracted_blocks.append(image_data)
                 continue
 
             if "lines" not in block:
@@ -209,6 +280,12 @@ def extract_pdf(filename, progress_callback=None, ocr=False, stats=None):
             }
 
             extracted_blocks.append(block_data)
+
+        extracted_blocks.extend(
+            _collect_image_blocks(
+                document, page, page_index + 1, page_rect, has_page_text
+            )
+        )
 
     extraction_time = time.perf_counter() - extraction_start
     return document, extracted_blocks, extraction_time

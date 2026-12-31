@@ -276,45 +276,75 @@ def detect_fiction_chapter_headings(extracted_blocks, document):
             (candidate for candidate in candidates if candidate["kind"] == kind),
             key=lambda candidate: candidate["page"],
         )
-        paths = []
-        for index, candidate in enumerate(group):
-            options = [[candidate]]
-            for previous_index in range(index):
-                previous = group[previous_index]
-                if previous["value"] >= candidate["value"]:
-                    continue
-                options.append(paths[previous_index] + [candidate])
-            paths.append(
-                max(
-                    options,
-                    key=lambda path: (
-                        len(path),
-                        path[0]["value"] == 1,
-                        sum(
-                            path[item]["value"] == path[item - 1]["value"] + 1
-                            for item in range(1, len(path))
-                        ),
-                        -path[0]["page"],
-                    ),
-                )
-            )
-        if paths:
-            sequence = max(
-                paths,
-                key=lambda path: (
-                    len(path),
-                    path[0]["value"] == 1,
-                    sum(
-                        path[item]["value"] == path[item - 1]["value"] + 1
-                        for item in range(1, len(path))
-                    ),
-                    -path[0]["page"],
-                ),
-            )
-            if len(sequence) > len(best_sequence):
-                best_sequence = sequence
+        sequence = _best_marker_sequence(group)
+        if len(sequence) > len(best_sequence):
+            best_sequence = sequence
 
     return best_sequence if len(best_sequence) >= 3 else []
+
+
+def _marker_sequence_key(entry):
+    return (
+        entry["length"],
+        entry["starts_one"],
+        entry["consecutive"],
+        -entry["first_page"],
+    )
+
+
+def _best_marker_sequence(group):
+    """Return the longest increasing run of chapter markers in one kind.
+
+    Only the best path per marker value is kept, so the search stays close to
+    linear when a book has many numbered blocks.
+    """
+    best_by_value = {}
+    for candidate in group:
+        value = candidate["value"]
+        predecessor = None
+        predecessor_key = None
+        for entry in best_by_value.values():
+            if entry["value"] >= value:
+                continue
+            consecutive = entry["consecutive"] + (
+                1 if entry["value"] == value - 1 else 0
+            )
+            key = (
+                entry["length"],
+                entry["starts_one"],
+                consecutive,
+                -entry["first_page"],
+            )
+            if predecessor_key is None or key > predecessor_key:
+                predecessor = entry
+                predecessor_key = key
+        if predecessor is None:
+            entry = {
+                "value": value,
+                "length": 1,
+                "starts_one": value == 1,
+                "consecutive": 0,
+                "first_page": candidate["page"],
+                "path": [candidate],
+            }
+        else:
+            entry = {
+                "value": value,
+                "length": predecessor["length"] + 1,
+                "starts_one": predecessor["starts_one"],
+                "consecutive": predecessor["consecutive"]
+                + (1 if predecessor["value"] == value - 1 else 0),
+                "first_page": predecessor["first_page"],
+                "path": predecessor["path"] + [candidate],
+            }
+        existing = best_by_value.get(value)
+        if existing is None or _marker_sequence_key(entry) > _marker_sequence_key(
+            existing
+        ):
+            best_by_value[value] = entry
+    if not best_by_value:
+        return []
+    return max(best_by_value.values(), key=_marker_sequence_key)["path"]
 
 
 def _weighted_body_font_size(blocks):
