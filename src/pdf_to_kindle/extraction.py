@@ -7,6 +7,7 @@ import pymupdf
 
 from .heuristics import classify_block
 from .images import prepare_image
+from .ocr import ocr_page_data, page_needs_ocr
 from .text_cleanup import clean_text
 
 
@@ -57,7 +58,7 @@ def _extract_epub_image_block(image_block, page_number, page_rect, has_page_text
 
 
 # extracts text and layout metadata from the pdf for structure analysis
-def extract_pdf(filename, progress_callback=None):
+def extract_pdf(filename, progress_callback=None, ocr=False, stats=None):
     document = pymupdf.open(filename)
 
     extraction_start = time.perf_counter()
@@ -84,6 +85,15 @@ def extract_pdf(filename, progress_callback=None):
         if not isinstance(page_data, dict):
             continue
 
+        if ocr and page_needs_ocr(page_data, page):
+            try:
+                page_data = ocr_page_data(page)
+            except Exception as error:
+                print(f"OCR failed on page {page_index + 1}: {error}")
+            else:
+                if stats is not None:
+                    stats["ocr_pages"] = stats.get("ocr_pages", 0) + 1
+
         has_page_text = any(
             "lines" in page_block
             and any(
@@ -105,8 +115,6 @@ def extract_pdf(filename, progress_callback=None):
                     extracted_blocks.append(image_data)
                 continue
 
-            # OCR for scanned PDFs is a separate step since scans contain no
-            # extractable text. Standalone page images are preserved above.
             if "lines" not in block:
                 continue
 
