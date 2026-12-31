@@ -13,7 +13,10 @@ PDF to Kindle analyzes a PDF's text and layout, then creates EPUB and/or AZW3 fi
 - Choose EPUB, AZW3, or both formats and select an output folder.
 - Track conversion progress and see which files need attention.
 - Save each book in a separate, safely named folder without overwriting existing output.
-- Detect chapter and poetry structure, and preserve eligible embedded illustrations.
+- Detect chapters from the PDF outline, chapter labels, and poetry structure, and use the outline to split sections.
+- Clean text: expand ligature glyphs, remove soft hyphens, and join words split at the line end with a hyphen.
+- Preserve eligible embedded illustrations and convert images with masks or unusual colours to PNG.
+- Write one XHTML file and one spine item per section, so large books stay small per file.
 - Create AZW3 with the project's Python writer and check its file structure.
 
 ## Install
@@ -82,6 +85,19 @@ Run PDF extraction diagnostics separately:
 ```bash
 pdf-to-kindle-diagnostics path/to/book.pdf
 ```
+
+## Development
+
+Install the development dependencies and run the checks:
+
+```bash
+python -m pip install -e ".[dev]"
+ruff check src tests
+ruff format --check src tests
+pytest
+```
+
+See [ROADMAP.md](ROADMAP.md) for the improvement plan.
 
 ## Project status
 
