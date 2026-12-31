@@ -30,7 +30,7 @@ def _structure_with_outline():
 
 def _read_epub(tmp_path, structure):
     output = tmp_path / "book.epub"
-    write_epub(output and structure if False else structure, "Book Title", "Author", output)
+    write_epub(structure, "Book Title", "Author", output)
     archive = ZipFile(output)
     return archive, {name: archive.read(name) for name in archive.namelist()}
 
