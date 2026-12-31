@@ -296,18 +296,48 @@ def _group_blocks_by_outline(blocks, outline_sections):
 
 
 def _render_outline_sections(structure, image_paths):
+    """Render outline sections; deeper outline entries become h2 headings."""
     outline_sections = structure.get("outline_sections", [])
     content_blocks = structure.get("content_blocks", [])
+    if not outline_sections:
+        return []
+    base_level = min(entry.get("level", 1) for entry in outline_sections)
+    grouped = _group_blocks_by_outline(content_blocks, outline_sections)
+    blocks_by_entry = {
+        id(entry): blocks for entry, blocks in grouped if entry is not None
+    }
     sections = []
-    for entry, blocks in _group_blocks_by_outline(content_blocks, outline_sections):
-        title = entry["title"] if entry is not None else "Front matter"
-        body = _render_blocks(blocks, image_paths)
-        if not body:
-            continue
-        if entry is not None:
-            body = f"<h1>{_escape_xml(title)}</h1>\n{body}"
-        sections.append((title, body))
-    return sections
+    for entry, blocks in grouped:
+        if entry is None:
+            body = _render_blocks(blocks, image_paths)
+            if body:
+                sections.append(["Front matter", [body], True])
+
+    current = None
+    seen_top = False
+    for entry in sorted(outline_sections, key=lambda item: item["page"]):
+        body = _render_blocks(blocks_by_entry.get(id(entry), []), image_paths)
+        level = entry.get("level", 1)
+        title = entry["title"]
+        if not seen_top or level <= base_level:
+            current = [title, [f"<h1>{_escape_xml(title)}</h1>"], False]
+            if body:
+                current[1].append(body)
+                current[2] = True
+            sections.append(current)
+            seen_top = True
+        else:
+            if current is None:
+                current = [title, [f"<h1>{_escape_xml(title)}</h1>"], False]
+                sections.append(current)
+                seen_top = True
+            current[1].append(f"<h2>{_escape_xml(title)}</h2>")
+            if body:
+                current[1].append(body)
+                current[2] = True
+    return [
+        (title, "\n".join(parts)) for title, parts, has_body in sections if has_body
+    ]
 
 
 def _book_sections(structure, image_paths):
