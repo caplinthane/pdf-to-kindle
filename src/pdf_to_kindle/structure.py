@@ -4,6 +4,7 @@ from .heuristics import (
     _prepare_fiction_chapter_blocks,
     detect_canto_headings,
     detect_fiction_chapter_headings,
+    detect_typographic_headings,
     reconstruct_visual_lines,
     segment_stanzas,
 )
@@ -130,9 +131,18 @@ def analyze_structure(extracted_blocks, document):
         stanzas_by_canto[canto["number"]] = stanzas
         canto["stanzas"] = stanzas
 
+    outline_sections = get_outline_sections(document)
+    if not canto_candidates and not chapters and len(outline_sections) < 2:
+        heading_candidates = detect_typographic_headings(extracted_blocks, document)
+        if heading_candidates:
+            outline_sections = [
+                {"title": item["title"], "page": item["page"], "level": 1}
+                for item in heading_candidates
+            ]
+
     return {
         "content_blocks": content_blocks,
-        "outline_sections": get_outline_sections(document),
+        "outline_sections": outline_sections,
         "chapters": chapters,
         "canto_candidates": canto_candidates,
         "cantos": cantos,
