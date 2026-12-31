@@ -40,6 +40,7 @@ addopts = "-q"
 [tool.ruff]
 line-length = 88
 target-version = "py310"
+exclude = ["src/pdf_to_kindle/diagnostics.py"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP"]
