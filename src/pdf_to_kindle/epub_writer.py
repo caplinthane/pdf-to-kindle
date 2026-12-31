@@ -301,11 +301,15 @@ def _xhtml_document(title, body, stylesheet=True):
 '''
 
 
+def _section_href(index):
+    return f"section-{index:03d}.xhtml"
+
+
 def _navigation_document(sections):
     items = []
     for index, (title, _) in enumerate(sections, start=1):
         items.append(
-            f'<li><a href="content.xhtml#section-{index}">{_escape_xml(title)}</a></li>'
+            f'<li><a href="{_section_href(index)}">{_escape_xml(title)}</a></li>'
         )
     body = (
         '<nav epub:type="toc" id="toc">'
@@ -316,14 +320,11 @@ def _navigation_document(sections):
     return _xhtml_document("Contents", body, stylesheet=False)
 
 
-def _content_document(sections):
-    parts = []
-    for index, (_, body) in enumerate(sections, start=1):
-        parts.append(f'<section id="section-{index}">\n{body}\n</section>')
-    return _xhtml_document("Book", "\n".join(parts))
+def _section_document(title, body):
+    return _xhtml_document(title, body)
 
 
-def _package_document(title, creator, identifier, images):
+def _package_document(title, creator, identifier, images, sections):
     modified = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     creator_item = (
         f"<dc:creator>{_escape_xml(creator)}</dc:creator>" if creator else ""
@@ -337,6 +338,17 @@ def _package_document(title, creator, identifier, images):
             f'media-type="{image["media_type"]}"{cover_property} />'
         )
     image_manifest = "\n    ".join(image_items)
+    section_items = []
+    spine_items = []
+    for index, _ in enumerate(sections, start=1):
+        item_id = f"section-{index:03d}"
+        section_items.append(
+            f'<item id="{item_id}" href="{_section_href(index)}" '
+            'media-type="application/xhtml+xml" />'
+        )
+        spine_items.append(f'<itemref idref="{item_id}" />')
+    section_manifest = "\n    ".join(section_items)
+    spine_manifest = "\n    ".join(spine_items)
     return f'''<?xml version="1.0" encoding="utf-8"?>
 <package xmlns="http://www.idpf.org/2007/opf" version="3.0"
          unique-identifier="book-id" xml:lang="en">
@@ -348,13 +360,13 @@ def _package_document(title, creator, identifier, images):
     <meta property="dcterms:modified">{modified}</meta>
   </metadata>
   <manifest>
-    <item id="content" href="content.xhtml" media-type="application/xhtml+xml" />
     <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav" />
     <item id="styles" href="styles.css" media-type="text/css" />
+    {section_manifest}
     {image_manifest}
   </manifest>
   <spine>
-    <itemref idref="content" />
+    {spine_manifest}
   </spine>
 </package>
 '''
@@ -415,7 +427,7 @@ def write_epub(structure, title, creator, output_path):
         )
         epub.writestr(
             "OEBPS/package.opf",
-            _package_document(title, creator, identifier, images),
+            _package_document(title, creator, identifier, images, sections),
             compress_type=ZIP_DEFLATED,
         )
         epub.writestr(
@@ -423,11 +435,12 @@ def write_epub(structure, title, creator, output_path):
             _navigation_document(sections),
             compress_type=ZIP_DEFLATED,
         )
-        epub.writestr(
-            "OEBPS/content.xhtml",
-            _content_document(sections),
-            compress_type=ZIP_DEFLATED,
-        )
+        for index, (section_title, body) in enumerate(sections, start=1):
+            epub.writestr(
+                f"OEBPS/{_section_href(index)}",
+                _section_document(section_title, body),
+                compress_type=ZIP_DEFLATED,
+            )
         epub.writestr(
             "OEBPS/styles.css",
             "body { line-height: 1.45; }\n"
