@@ -317,6 +317,149 @@ def detect_fiction_chapter_headings(extracted_blocks, document):
     return best_sequence if len(best_sequence) >= 3 else []
 
 
+def _weighted_body_font_size(blocks):
+    """Return the body text size weighted by the amount of text at each size."""
+    weights = {}
+    for block in blocks:
+        if block["category"] != "body" or not block.get("text"):
+            continue
+        key = round(block["font_size"], 1)
+        weights[key] = weights.get(key, 0) + len(block["text"])
+    if not weights:
+        return 0.0
+    total = sum(weights.values())
+    running = 0
+    for size in sorted(weights):
+        running += weights[size]
+        if running >= total / 2:
+            return size
+    return max(weights)
+
+
+_EXCLUDED_HEADING_CATEGORIES = {
+    "image",
+    "page_number",
+    "running_header",
+    "publication_footer",
+    "figure_caption",
+    "code_block",
+}
+
+
+_LOWERCASE_TITLE_WORDS = {
+    "a",
+    "an",
+    "and",
+    "as",
+    "at",
+    "by",
+    "for",
+    "from",
+    "in",
+    "of",
+    "on",
+    "or",
+    "the",
+    "to",
+    "via",
+    "vs",
+    "with",
+}
+
+
+def _looks_like_title_text(text):
+    """Reject OCR noise and running text; keep title-like wording."""
+    words = text.split()
+    letters = [character for character in text if character.isalpha()]
+    if not letters or not words:
+        return False
+    vowels = sum(character.lower() in "aeiouy" for character in letters)
+    if vowels / len(letters) < 0.2:
+        return False
+    if len(words) == 1:
+        return len(text) >= 3
+    if sum(len(word) <= 2 for word in words) > len(words) / 2:
+        return False
+    for index, word in enumerate(words):
+        core = word.strip("\"'\u201c\u201d\u2018\u2019()[].,;:!?-")
+        if not core:
+            return False
+        if core.isupper():
+            continue
+        if index > 0 and core.lower() in _LOWERCASE_TITLE_WORDS:
+            continue
+        if core[0].isupper() or core[0].isdigit():
+            continue
+        return False
+    return True
+
+
+def _looks_like_heading_text(block):
+    lines = block.get("lines") or block.get("text", "").splitlines()
+    if not 1 <= len(lines) <= 3:
+        return False
+    text = " ".join(block.get("text", "").split())
+    if not text or len(text) > 80:
+        return False
+    words = text.split()
+    if len(words) > 10:
+        return False
+    if not text[0].isupper() and not text[0].isdigit():
+        return False
+    if text.endswith((".", ",", "!", ";", ":", "-")):
+        return False
+    return _looks_like_title_text(text)
+
+
+def detect_typographic_headings(extracted_blocks, document):
+    """Find short blocks set larger than the body text as heading candidates.
+
+    This is a fallback for books with no PDF outline and no chapter labels.
+    Running headers that repeat across pages, page numbers, sentences, and
+    single drop-cap letters are rejected. Two or more distinct headings on
+    different pages are needed before the result is used.
+    """
+    body_size = _weighted_body_font_size(extracted_blocks)
+    if body_size <= 0:
+        return []
+    page_heights = {}
+    candidates = []
+    for block in extracted_blocks:
+        if block["category"] in _EXCLUDED_HEADING_CATEGORIES:
+            continue
+        font_size = block["font_size"]
+        if font_size < body_size * 1.25 or font_size < body_size + 2:
+            continue
+        if not _looks_like_heading_text(block):
+            continue
+        page_number = block["page"]
+        if page_number not in page_heights:
+            page_heights[page_number] = document[page_number - 1].rect.height
+        if block["bbox"][1] > page_heights[page_number] * 0.5:
+            continue
+        title = " ".join(block["text"].split())
+        candidates.append({"block": block, "title": title, "page": page_number})
+
+    pages_by_title = {}
+    for candidate in candidates:
+        pages_by_title.setdefault(candidate["title"], set()).add(candidate["page"])
+    candidates = [
+        candidate
+        for candidate in candidates
+        if len(pages_by_title[candidate["title"]]) <= 2
+    ]
+    candidates.sort(
+        key=lambda candidate: (
+            candidate["page"],
+            candidate["block"]["bbox"][1],
+            candidate["block"]["bbox"][0],
+        )
+    )
+    if len(candidates) < 2 or len({c["page"] for c in candidates}) < 2:
+        return []
+    return candidates
+
+
 def _merge_drop_cap(fragment_block, following_block, fragment_detail):
     fragment = fragment_detail["text"].strip()
     following_lines = following_block.get("lines", [])
