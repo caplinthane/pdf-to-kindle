@@ -1,12 +1,13 @@
-import pymupdf
 import re
 import sys
 import time
 from pathlib import Path
 from statistics import median
 
-from .azw3_writer import Azw3ExportError, write_azw3
+import pymupdf
+
 from .azw3_validation import validate_azw3
+from .azw3_writer import Azw3ExportError, write_azw3
 from .epub_writer import default_epub_path, write_epub
 from .images import prepare_image
 from .outline import get_outline_sections
@@ -71,7 +72,6 @@ def roman_numeral_to_int(numeral):
     total = 0
 
     for index, character in enumerate(numeral):
-
         value = values[character]
 
         if index + 1 < len(numeral):
@@ -451,9 +451,7 @@ def reconstruct_visual_lines(blocks):
     line_records = []
 
     for block_index, block in enumerate(blocks):
-
         for line in block["line_details"]:
-
             x0, y0, x1, y1 = line["bbox"]
 
             line_records.append(
@@ -478,9 +476,7 @@ def reconstruct_visual_lines(blocks):
     candidate_pairs = []
 
     for i, left in enumerate(line_records):
-
         for right in line_records[i + 1 :]:
-
             if right["page"] != left["page"]:
                 break
 
@@ -559,7 +555,6 @@ def reconstruct_visual_lines(blocks):
         pair_lookup[id(pair["second"])] = pair
 
     for line in line_records:
-
         line_id = id(line)
 
         # Skip fragments that have already been included in a merged line.
@@ -569,7 +564,6 @@ def reconstruct_visual_lines(blocks):
         pair = pair_lookup.get(line_id)
 
         if pair is not None:
-
             first = pair["first"]
             second = pair["second"]
 
@@ -599,7 +593,6 @@ def reconstruct_visual_lines(blocks):
             )
 
         else:
-
             # Preserve unmatched lines exactly as they were extracted.
             reconstructed_lines.append(
                 {
@@ -698,9 +691,7 @@ def segment_stanzas(reconstructed_lines, gap_ratio=1.8, vertical_tolerance=3.0):
                 previous_row = rows[index - 1]
                 categories_match = row["categories"] == previous_row["categories"]
                 fonts_overlap = bool(row["fonts"] & previous_row["fonts"])
-                font_size_difference = abs(
-                    row["font_size"] - previous_row["font_size"]
-                )
+                font_size_difference = abs(row["font_size"] - previous_row["font_size"])
                 previous_row_has_text = any(
                     character.isalnum()
                     for line in previous_row["lines"]
@@ -742,20 +733,15 @@ def segment_stanzas(reconstructed_lines, gap_ratio=1.8, vertical_tolerance=3.0):
             current_stanza["end_page"] = page_number
 
     for stanza in stanzas:
-        stanza["lines"] = [
-            line for row in stanza["rows"] for line in row["lines"]
-        ]
+        stanza["lines"] = [line for row in stanza["rows"] for line in row["lines"]]
         stanza["text"] = "\n".join(
-            " ".join(line["text"] for line in row["lines"])
-            for row in stanza["rows"]
+            " ".join(line["text"] for line in row["lines"]) for row in stanza["rows"]
         )
 
     return stanzas
 
 
-def _extract_epub_image_block(
-    image_block, page_number, page_rect, has_page_text
-):
+def _extract_epub_image_block(image_block, page_number, page_rect, has_page_text):
     image_data = image_block.get("image")
     if not isinstance(image_data, bytes):
         return None
@@ -767,12 +753,7 @@ def _extract_epub_image_block(
 
     # Full-page images on text pages are scan backgrounds. Keep page-one
     # artwork as the cover even when the PDF also contains cover text.
-    if (
-        page_area
-        and is_full_page_image
-        and has_page_text
-        and page_number != 1
-    ):
+    if page_area and is_full_page_image and has_page_text and page_number != 1:
         return None
 
     try:
@@ -837,9 +818,7 @@ def extract_pdf(filename, progress_callback=None):
         has_page_text = any(
             "lines" in page_block
             and any(
-                "".join(
-                    span.get("text", "") for span in line.get("spans", [])
-                ).strip()
+                "".join(span.get("text", "") for span in line.get("spans", [])).strip()
                 for line in page_block["lines"]
             )
             for page_block in page_data["blocks"]
@@ -881,9 +860,7 @@ def extract_pdf(filename, progress_callback=None):
                     continue
 
                 block_lines.append(line_text)
-                line_details.append(
-                    {"text": line_text, "bbox": line["bbox"]}
-                )
+                line_details.append({"text": line_text, "bbox": line["bbox"]})
 
                 for span in spans:
                     block_font_sizes.append(span["size"])
@@ -918,7 +895,6 @@ def extract_pdf(filename, progress_callback=None):
             # OCR can confuse digits with similar looking letters
             # so this allows common substitutions when identifying page numbers
             if category == "body":
-
                 page_number_text = re.sub(r"\s+", "", block_text)
 
                 is_page_number_candidate = bool(
@@ -972,9 +948,7 @@ def analyze_structure(extracted_blocks, document):
     if not canto_candidates and not any(
         block["category"] == "chapter_label" for block in extracted_blocks
     ):
-        fiction_headings = detect_fiction_chapter_headings(
-            extracted_blocks, document
-        )
+        fiction_headings = detect_fiction_chapter_headings(extracted_blocks, document)
 
     fiction_heading_ids = {id(item["block"]) for item in fiction_headings}
     content_blocks = [
@@ -1110,12 +1084,14 @@ def main():
         f"Organised {len(structure['chapters'])} chapters and "
         f"{len(structure['cantos'])} Cantos."
     )
-    print(
-        f"Detected {sum(len(stanzas) for stanzas in structure['stanzas_by_canto'].values())} stanzas."
+    stanza_count = sum(
+        len(stanzas) for stanzas in structure["stanzas_by_canto"].values()
     )
-    print(
-        f"Included {sum(block['category'] == 'image' for block in structure['content_blocks'])} images."
+    image_count = sum(
+        block["category"] == "image" for block in structure["content_blocks"]
     )
+    print(f"Detected {stanza_count} stanzas.")
+    print(f"Included {image_count} images.")
     print(f"PDF extraction completed in {extraction_time:.2f} seconds.")
     print(f"EPUB saved to {epub_path}.")
     document.close()

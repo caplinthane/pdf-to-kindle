@@ -1,12 +1,12 @@
 """Conversion pipeline shared by the command line and desktop app."""
 
+import re
 from pathlib import Path
 from shutil import copyfile
 from tempfile import TemporaryDirectory
-import re
 
-from .azw3_writer import write_azw3
 from .azw3_validation import validate_azw3
+from .azw3_writer import write_azw3
 from .epub_writer import write_epub
 from .main import analyze_structure, extract_pdf
 
@@ -17,10 +17,16 @@ def _safe_book_name(name):
     name = name.replace("_", " ")
     name = re.sub(r"\s+", " ", name).strip().rstrip(".")
     invalid_characters = '<>:"/\\|?*'
-    folder_name = "".join(
-        "_" if ord(character) < 32 or character in invalid_characters else character
-        for character in name
-    ).strip().rstrip(".")[:120].strip().rstrip(".")
+    folder_name = (
+        "".join(
+            "_" if ord(character) < 32 or character in invalid_characters else character
+            for character in name
+        )
+        .strip()
+        .rstrip(".")[:120]
+        .strip()
+        .rstrip(".")
+    )
     folder_name = folder_name or "book"
     reserved_device_names = {"CON", "PRN", "AUX", "NUL"}
     reserved_device_names.update(f"COM{number}" for number in range(1, 10))
@@ -125,10 +131,10 @@ def convert_pdf(
                 temporary_azw3 = write_azw3(temporary_epub)
                 validation = validate_azw3(temporary_azw3)
                 if not validation.valid:
-                    raise ValueError("AZW3 validation failed: " + "; ".join(validation.errors))
-                azw3_path = _new_output_path(
-                    output_directory, output_stem, ".azw3"
-                )
+                    raise ValueError(
+                        "AZW3 validation failed: " + "; ".join(validation.errors)
+                    )
+                azw3_path = _new_output_path(output_directory, output_stem, ".azw3")
                 copyfile(temporary_azw3, azw3_path)
 
         validation = validate_azw3(azw3_path)

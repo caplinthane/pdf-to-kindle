@@ -5,8 +5,8 @@ import pytest
 from pdf_to_kindle.main import (
     classify_block,
     is_valid_roman_numeral,
-    roman_numeral_to_int,
     normalise_canto_numeral,
+    roman_numeral_to_int,
 )
 
 
