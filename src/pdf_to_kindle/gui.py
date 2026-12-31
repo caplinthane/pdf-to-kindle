@@ -3,7 +3,7 @@
 import sys
 from pathlib import Path
 
-from PyQt6.QtCore import QThread, Qt, pyqtSignal
+from PyQt6.QtCore import Qt, QThread, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen
 from PyQt6.QtWidgets import (
     QApplication,
@@ -16,14 +16,13 @@ from PyQt6.QtWidgets import (
     QLineEdit,
     QMainWindow,
     QMessageBox,
-    QPushButton,
     QProgressBar,
+    QPushButton,
     QVBoxLayout,
     QWidget,
 )
 
 from .converter import convert_pdf, create_book_output_directory
-
 
 PURPLE = "#8b43ff"
 BACKGROUND = "#08080b"
@@ -329,9 +328,7 @@ class KindleConverterWindow(QMainWindow):
             return
 
         output_directory, create_epub, create_azw3 = dialog.options()
-        self._start_conversion(
-            pdf_paths, output_directory, create_epub, create_azw3
-        )
+        self._start_conversion(pdf_paths, output_directory, create_epub, create_azw3)
 
     def _start_conversion(self, pdf_paths, output_directory, create_epub, create_azw3):
         self.convert_button.setEnabled(False)
@@ -361,8 +358,7 @@ class KindleConverterWindow(QMainWindow):
         )
         self.error_label.setText(
             "\n".join(
-                f"{failure['source']}: {failure['error']}"
-                for failure in failures
+                f"{failure['source']}: {failure['error']}" for failure in failures
             )
         )
         self.progress_bar.setValue(100)

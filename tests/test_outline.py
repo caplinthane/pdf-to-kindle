@@ -59,7 +59,10 @@ class TestOutlineSections:
             {"title": "Two", "page": 4, "level": 1},
         ]
         grouped = _group_blocks_by_outline(blocks, outline)
-        assert [(entry["title"] if entry else None, [b["text"] for b in items]) for entry, items in grouped] == [
+        assert [
+            (entry["title"] if entry else None, [b["text"] for b in items])
+            for entry, items in grouped
+        ] == [
             (None, ["intro"]),
             ("One", ["one"]),
             ("Two", ["two"]),
@@ -72,7 +75,9 @@ class TestOutlineSections:
                 {"title": "One", "page": 2, "level": 1},
                 {"title": "Two", "page": 4, "level": 1},
             ],
-            "chapters": [{"number": "1", "title": "", "intro_blocks": [], "sections": []}],
+            "chapters": [
+                {"number": "1", "title": "", "intro_blocks": [], "sections": []}
+            ],
             "cantos": [],
         }
         sections = _book_sections(structure, {})
