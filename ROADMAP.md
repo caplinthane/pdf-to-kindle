@@ -28,6 +28,7 @@ with tests, merged into `main` with `--no-ff`.
 | `feature/ocr-fallback` | New `ocr.py`: optional OCR with Tesseract through PyMuPDF for scanned pages, off by default; GUI checkbox and OCR page count in the result. | `tests/test_ocr.py` |
 | `feature/split-large-sections` | Sections over 500 KB split at element boundaries into parts; each part gets its own XHTML file and contents entry ("Title (part 2 of 3)"). | `tests/test_epub_writer.py` |
 | `feature/stanza-hyphenation` | Join words broken with a hyphen at the end of a stanza line (15,236 of 16,646 left cases were of this kind). | `tests/test_epub_writer.py` |
+| `feature/heading-detection` | New `detect_typographic_headings`: when a book has no outline, no chapters and no cantos, short blocks set larger than the body text become section headings (`h1`). | `tests/test_heading_detection.py` |
 
 ## Next phases
 
@@ -51,6 +52,8 @@ with tests, merged into `main` with `--no-ff`.
 - [ ] Use outline levels to nest `h2` inside chapter sections.
 - [ ] Normalise chapter labels from the PDF font size relative to body text
   (remove the fixed 35/20/16 pt thresholds).
+- [x] Heading fallback by typography: short blocks larger than the body text
+  become sections when a book has no outline, chapters, or cantos.
 - [ ] Better poetry detection: a chapter with short lines and no paragraph
   indents should use stanza markup, even when no canto heading exists.
 - [ ] Keep front matter (title page, copyright) in its own section.
