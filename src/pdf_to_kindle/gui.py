@@ -51,6 +51,7 @@ class ConversionWorker(QThread):
             "failures": [],
             "output_root": self.output_root,
             "ocr_pages": 0,
+            "image_warnings": 0,
         }
 
         for index, pdf_path in enumerate(self.pdf_paths):
@@ -82,6 +83,7 @@ class ConversionWorker(QThread):
             else:
                 summary["successes"].append(pdf_path.name)
                 summary["ocr_pages"] += info.get("ocr_pages", 0)
+                summary["image_warnings"] += len(info.get("image_warnings", []))
 
         success_count = len(summary["successes"])
         self.progress.emit(100, f"Finished {success_count} of {total} PDFs.")
@@ -370,8 +372,11 @@ class KindleConverterWindow(QMainWindow):
         total = len(successes) + len(failures)
         ocr_pages = result.get("ocr_pages", 0)
         ocr_line = f"\nOCR read {ocr_pages} pages." if ocr_pages else ""
+        image_warnings = result.get("image_warnings", 0)
+        warning_line = f"\nImage warnings: {image_warnings}." if image_warnings else ""
         self.status_label.setText(
-            f"Finished: {len(successes)} of {total} PDFs converted.{ocr_line}\n"
+            f"Finished: {len(successes)} of {total} PDFs converted."
+            f"{ocr_line}{warning_line}\n"
             f"Output folder: {result['output_root']}"
         )
         self.error_label.setText(
