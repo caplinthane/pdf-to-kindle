@@ -1,0 +1,7 @@
+[console_scripts]
+pdf-to-kindle-check-azw3 = pdf_to_kindle.azw3_validation:main
+pdf-to-kindle-cli = pdf_to_kindle.main:main
+pdf-to-kindle-diagnostics = pdf_to_kindle.diagnostics:run_diagnostics_cli
+
+[gui_scripts]
+pdf-to-kindle = pdf_to_kindle.gui:main

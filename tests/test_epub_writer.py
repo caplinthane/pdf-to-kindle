@@ -81,6 +81,59 @@ class TestWriteEpub:
             write_epub({"content_blocks": []}, "T", "", tmp_path / "x.epub")
 
 
+def _stanza_structure(*rows):
+    return {
+        "content_blocks": [],
+        "chapters": [],
+        "cantos": [
+            {
+                "number": "I",
+                "heading": {"text": "Canto I"},
+                "blocks": [],
+                "stanzas": [
+                    {
+                        "rows": [
+                            {
+                                "page": 1,
+                                "bbox": (72, 100 + index * 12, 300, 112 + index * 12),
+                                "lines": [{"text": text}],
+                            }
+                            for index, text in enumerate(rows)
+                        ]
+                    }
+                ],
+            }
+        ],
+    }
+
+
+class TestStanzaHyphenation:
+    def test_joins_word_broken_at_line_end(self, tmp_path):
+        _, files = _read_epub(
+            tmp_path,
+            _stanza_structure("the marvellous com-", "pelled to follow the tale"),
+        )
+        section = files["OEBPS/section-001.xhtml"].decode()
+        assert "compelled to follow the tale" in section
+        assert "com-<br />" not in section
+
+    def test_keeps_hyphen_before_capital_or_dash(self, tmp_path):
+        _, files = _read_epub(
+            tmp_path,
+            _stanza_structure("the Anglo-", "Saxon tale"),
+        )
+        section = files["OEBPS/section-001.xhtml"].decode()
+        assert "Anglo-<br />Saxon tale" in section
+
+    def test_ordinary_lines_are_not_joined(self, tmp_path):
+        _, files = _read_epub(
+            tmp_path,
+            _stanza_structure("first line", "second line"),
+        )
+        section = files["OEBPS/section-001.xhtml"].decode()
+        assert "first line<br />second line" in section
+
+
 class TestSplitSections:
     def test_small_section_is_unchanged(self):
         sections = [("One", "<h1>One</h1>\n<p>short</p>")]
