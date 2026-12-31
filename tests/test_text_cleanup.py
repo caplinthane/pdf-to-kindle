@@ -11,7 +11,7 @@ class TestCleanText:
         [
             ("of\ufb01ce", "office"),
             ("\ufb02ower", "flower"),
-            ("\ufb03cient", "efficient"),
+            ("e\ufb03cient", "efficient"),
             ("wa\u00adter", "water"),
             ("page\u00a04", "page 4"),
             ("bad\x00\x0btext", "badtext"),

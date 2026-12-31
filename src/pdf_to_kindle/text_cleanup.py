@@ -32,10 +32,8 @@ def clean_text(text):
     return _MULTIPLE_SPACES.sub(" ", text)
 
 
-def _is_line_end_dehyphenation(previous, following, soft_hyphen):
+def _is_line_end_dehyphenation(previous, following):
     """Decide if two lines must be joined without a space or hyphen."""
-    if soft_hyphen:
-        return True
     if not previous.endswith("-") or previous.endswith("--"):
         return False
     if len(previous) < 2 or not previous[-2].isalpha():
@@ -46,19 +44,22 @@ def _is_line_end_dehyphenation(previous, following, soft_hyphen):
 def join_lines(lines):
     """Join visual lines into one paragraph and undo line-end hyphenation."""
     result = ""
+    soft_join = False
     for raw_line in lines:
         raw_line = (raw_line or "").strip()
         if not raw_line:
             continue
-        soft_hyphen = raw_line.endswith(_SOFT_HYPHEN)
+        ends_soft = raw_line.endswith(_SOFT_HYPHEN)
         line = clean_text(raw_line).strip()
         if not line:
             continue
         if not result:
             result = line
-            continue
-        if _is_line_end_dehyphenation(result, line, soft_hyphen):
-            result = result[:-1] + line if result.endswith("-") else result + line
+        elif soft_join:
+            result += line
+        elif _is_line_end_dehyphenation(result, line):
+            result = result[:-1] + line
         else:
             result = f"{result} {line}"
+        soft_join = ends_soft
     return result
