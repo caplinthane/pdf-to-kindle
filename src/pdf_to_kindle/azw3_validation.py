@@ -1,10 +1,9 @@
 """Structural checks for unencrypted AZW3/KF8 files."""
 
 import argparse
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
-import re
-import struct
 
 
 @dataclass
@@ -145,12 +144,9 @@ def _validate_index(records, index, label, errors):
         _uint(data_record, data_idxt_offset + 4 + item * 2, 2)
         for item in range(data_entry_count)
     ]
-    if (
-        entry_offsets != sorted(set(entry_offsets))
-        or any(
-            offset < _uint(data_record, 4, 4) or offset >= data_idxt_offset
-            for offset in entry_offsets
-        )
+    if entry_offsets != sorted(set(entry_offsets)) or any(
+        offset < _uint(data_record, 4, 4) or offset >= data_idxt_offset
+        for offset in entry_offsets
     ):
         errors.append(f"{label} INDX entry offsets are invalid")
 
@@ -214,18 +210,23 @@ def validate_azw3(path):
     if record_size == 0:
         report.errors.append("PalmDOC text record size is zero")
     elif record_size != 4096:
-        report.warnings.append(f"PalmDOC text record size is {record_size}, expected 4096")
+        report.warnings.append(
+            f"PalmDOC text record size is {record_size}, expected 4096"
+        )
     if any(not records[index] for index in range(1, min(text_count + 1, record_count))):
         report.errors.append("one or more PalmDOC text records are empty")
     elif compression == 1 and text_count + 1 <= record_count:
         uncompressed_size = sum(len(record) for record in records[1 : text_count + 1])
         if uncompressed_size != text_length:
-            report.errors.append("uncompressed text length does not match the PalmDOC header")
+            report.errors.append(
+                "uncompressed text length does not match the PalmDOC header"
+            )
 
     extra_data_flags = _uint(record0, 240, 4)
     if extra_data_flags & ~0x07:
         report.errors.append(
-            f"MOBI extra text-record flags contain unsupported bits: 0x{extra_data_flags:08x}"
+            "MOBI extra text-record flags contain unsupported bits: "
+            f"0x{extra_data_flags:08x}"
         )
     elif compression == 2 and text_count + 1 <= record_count:
         decoded_records = []
@@ -234,7 +235,9 @@ def validate_azw3(path):
                 text_record = _strip_text_record_trailers(record, extra_data_flags)
                 decoded = _decompress_palmdoc(text_record)
                 if len(decoded) > record_size:
-                    raise ValueError("decoded text record exceeds the declared record size")
+                    raise ValueError(
+                        "decoded text record exceeds the declared record size"
+                    )
                 decoded_records.append(decoded)
             decoded_text = b"".join(decoded_records)
             if len(decoded_text) != text_length:
@@ -279,12 +282,16 @@ def validate_azw3(path):
     full_name_offset = _uint(record0, 84, 4)
     full_name_length = _uint(record0, 88, 4)
     if full_name_offset % 4:
-        report.errors.append("MOBI full-name offset is not aligned to a 4-byte boundary")
+        report.errors.append(
+            "MOBI full-name offset is not aligned to a 4-byte boundary"
+        )
     if full_name_offset + full_name_length > len(record0):
         report.errors.append("MOBI full-name range extends past record 0")
     elif full_name_length:
         try:
-            record0[full_name_offset : full_name_offset + full_name_length].decode("utf-8")
+            record0[full_name_offset : full_name_offset + full_name_length].decode(
+                "utf-8"
+            )
         except UnicodeDecodeError:
             report.errors.append("MOBI full name is not valid UTF-8")
 
@@ -325,14 +332,18 @@ def validate_azw3(path):
                 if any(start > end for start, end in ranges):
                     report.errors.append("FDST contains a reversed flow range")
                 if fdst_count != flow_count:
-                    report.errors.append("FDST flow count does not match the MOBI header")
+                    report.errors.append(
+                        "FDST flow count does not match the MOBI header"
+                    )
                 if any(
                     ranges[index][1] != ranges[index + 1][0]
                     for index in range(len(ranges) - 1)
                 ):
                     report.errors.append("FDST flow ranges are not contiguous")
                 if ranges[-1][1] != text_length:
-                    report.errors.append("FDST flows do not cover the complete text stream")
+                    report.errors.append(
+                        "FDST flows do not cover the complete text stream"
+                    )
 
     if len(mobi) >= 248:
         fragment_index = _uint(record0, 248, 4)
@@ -354,8 +365,13 @@ def validate_azw3(path):
     exth_flags = _uint(record0, 128, 4)
     if exth_flags & 0x40:
         exth_start = 16 + mobi_length
-        if exth_start + 12 > len(record0) or record0[exth_start : exth_start + 4] != b"EXTH":
-            report.errors.append("MOBI header advertises EXTH metadata, but EXTH is missing")
+        if (
+            exth_start + 12 > len(record0)
+            or record0[exth_start : exth_start + 4] != b"EXTH"
+        ):
+            report.errors.append(
+                "MOBI header advertises EXTH metadata, but EXTH is missing"
+            )
         else:
             exth_length = _uint(record0, exth_start + 4, 4)
             if exth_length < 12 or exth_start + exth_length > len(record0):
