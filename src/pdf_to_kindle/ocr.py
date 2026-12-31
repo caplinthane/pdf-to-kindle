@@ -1,3 +1,4 @@
+# Licensed under GNU AGPL-3.0-only. See LICENSE.
 """Optional OCR for scanned PDF pages, using Tesseract through PyMuPDF."""
 
 from shutil import which

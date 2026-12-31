@@ -1,3 +1,4 @@
+# Licensed under GNU AGPL-3.0-only. See LICENSE.
 """Exploratory PDF diagnostics for inspecting extraction and stanza layout."""
 
 import sys

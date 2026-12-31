@@ -1,3 +1,4 @@
+# Licensed under GNU AGPL-3.0-only. See LICENSE.
 """Record, index and compression builders for AZW3 output."""
 
 import re

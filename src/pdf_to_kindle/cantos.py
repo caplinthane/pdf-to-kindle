@@ -1,3 +1,4 @@
+# Licensed under GNU AGPL-3.0-only. See LICENSE.
 """Canto heading detection and roman numeral helpers."""
 
 import re
