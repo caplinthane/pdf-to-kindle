@@ -27,6 +27,7 @@ with tests, merged into `main` with `--no-ff`.
 | `feature/layout-tests` | Tests for `reconstruct_visual_lines`, `segment_stanzas`, and AZW3 validation error paths. | `tests/test_layout.py`, `tests/test_azw3_validation.py` |
 | `feature/ocr-fallback` | New `ocr.py`: optional OCR with Tesseract through PyMuPDF for scanned pages, off by default; GUI checkbox and OCR page count in the result. | `tests/test_ocr.py` |
 | `feature/split-large-sections` | Sections over 500 KB split at element boundaries into parts; each part gets its own XHTML file and contents entry ("Title (part 2 of 3)"). | `tests/test_epub_writer.py` |
+| `feature/stanza-hyphenation` | Join words broken with a hyphen at the end of a stanza line (15,236 of 16,646 left cases were of this kind). | `tests/test_epub_writer.py` |
 
 ## Next phases
 
@@ -44,8 +45,9 @@ with tests, merged into `main` with `--no-ff`.
 - [x] PDF outline first.
 - [x] Split sections over about 500 KB into parts (107 books had one section
   over 500 KB; the largest is 9 MB).
-- [ ] Join hyphenated lines across block and page boundaries (31 books still
-  have hyphenation, 16,638 cases in total).
+- [x] Join hyphenated lines across block and page boundaries (stanza lines).
+- [ ] Join "word- word" inside one PDF line where the space is not a real
+  compound break such as "two- and three-child".
 - [ ] Use outline levels to nest `h2` inside chapter sections.
 - [ ] Normalise chapter labels from the PDF font size relative to body text
   (remove the fixed 35/20/16 pt thresholds).

@@ -7,7 +7,7 @@ from pathlib import Path
 from uuid import uuid4
 from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
-from .text_cleanup import clean_text, join_lines
+from .text_cleanup import _is_line_end_dehyphenation, clean_text, join_lines
 
 # Large single XHTML files are slow to open on e-readers. Split any section
 # that grows past this size at element boundaries.
@@ -131,7 +131,14 @@ def _render_canto(canto, image_paths):
             current_stanza_index = stanza_index
             row_text = join_lines([line["text"] for line in item["lines"]])
             if row_text:
-                current_stanza_rows.append(_escape_xml(row_text))
+                if current_stanza_rows and _is_line_end_dehyphenation(
+                    current_stanza_rows[-1], row_text
+                ):
+                    current_stanza_rows[-1] = current_stanza_rows[-1][
+                        :-1
+                    ] + _escape_xml(row_text)
+                else:
+                    current_stanza_rows.append(_escape_xml(row_text))
 
         append_stanza()
     else:
