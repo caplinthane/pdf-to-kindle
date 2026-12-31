@@ -25,6 +25,7 @@ with tests, merged into `main` with `--no-ff`.
 | `feature/split-main` | Split `main.py` (1,146 lines) into `heuristics.py`, `extraction.py`, `structure.py`; `main.py` is a thin CLI with re-exports. | existing tests |
 | `docs/readme-roadmap` | README feature list, development commands, this roadmap. | docs |
 | `feature/layout-tests` | Tests for `reconstruct_visual_lines`, `segment_stanzas`, and AZW3 validation error paths. | `tests/test_layout.py`, `tests/test_azw3_validation.py` |
+| `feature/ocr-fallback` | New `ocr.py`: optional OCR with Tesseract through PyMuPDF for scanned pages, off by default; GUI checkbox and OCR page count in the result. | `tests/test_ocr.py` |
 
 ## Next phases
 

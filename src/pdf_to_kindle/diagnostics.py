@@ -1,10 +1,9 @@
 """Exploratory PDF diagnostics for inspecting extraction and stanza layout."""
 
 import sys
-from io import BytesIO
 from statistics import median
-
 from PIL import Image
+from io import BytesIO
 
 from .main import (
     classify_block,
@@ -14,14 +13,15 @@ from .main import (
     segment_stanzas,
 )
 
-
 def group_visual_rows(page_blocks, vertical_tolerance=3.0):
     # groups extracted text fragments into visually aligned rows
 
     page_lines = []
 
     for block in page_blocks:
+
         for line in block["line_details"]:
+
             x0, y0, x1, y1 = line["bbox"]
 
             page_lines.append(
@@ -41,6 +41,7 @@ def group_visual_rows(page_blocks, vertical_tolerance=3.0):
     visual_rows = []
 
     for line in page_lines:
+
         if not visual_rows:
             visual_rows.append([line])
             continue
@@ -75,6 +76,7 @@ def build_page_layout(page_blocks):
     }
 
     for row in visual_rows:
+
         x0 = min(fragment["bbox"][0] for fragment in row)
         y0 = min(fragment["bbox"][1] for fragment in row)
         x1 = max(fragment["bbox"][2] for fragment in row)
@@ -346,9 +348,9 @@ def run_diagnostics(filename):
                     f"{overlap_y:.1f} pt"
                 )
 
-                print(f"  A: {first['category']} | {first['text'][:100]!r}")
+                print(f"  A: {first['category']} | " f"{first['text'][:100]!r}")
 
-                print(f"  B: {second['category']} | {second['text'][:100]!r}")
+                print(f"  B: {second['category']} | " f"{second['text'][:100]!r}")
 
     print("\n========== VISUAL REGION NEIGHBOUR INSPECTION ==========")
 
@@ -399,6 +401,7 @@ def run_diagnostics(filename):
             direction = f"{vertical_position}-{horizontal_position}"
 
             neighbour_area = max(0, x1 - x0) * max(0, y1 - y0)
+            target_area = max(0, tx1 - tx0) * max(0, ty1 - ty0)
 
             overlap_area = overlap_x * overlap_y
 
@@ -420,7 +423,7 @@ def run_diagnostics(filename):
 
         print(f"Target vertical centre: {(ty0 + ty1) / 2:.1f} pt")
 
-        print(f"\nPage {item['page']} | Visual region: {item['text'][:80]!r}")
+        print(f"\nPage {item['page']} | " f"Visual region: {item['text'][:80]!r}")
 
         for neighbour in neighbours[:5]:
             print(
@@ -532,12 +535,14 @@ def run_diagnostics(filename):
     print("\nFirst 30 OCR-containing blocks:")
 
     for block in ocr_font_blocks[:30]:
-        print(f"\nPage {block['page']} | Category: {block['category']}")
+        print(f"\nPage {block['page']} | " f"Category: {block['category']}")
 
         print(f"Text: {block['text'][:150]!r}")
 
         for span in block["ocr_spans"]:
-            print(f"  OCR span: {span['text'][:80]!r} | Size: {span['size']:.1f} pt")
+            print(
+                f"  OCR span: {span['text'][:80]!r} | " f"Size: {span['size']:.1f} pt"
+            )
 
     print("\n========== OCR DISTRIBUTION BY PAGE RANGE ==========")
 
@@ -622,7 +627,7 @@ def run_diagnostics(filename):
                 }
             )
 
-    print(f"Blocks with at least 75% OCR characters: {len(heavily_ocr_dependent)}")
+    print(f"Blocks with at least 75% OCR characters: " f"{len(heavily_ocr_dependent)}")
 
     for block in heavily_ocr_dependent:
         print(
@@ -634,7 +639,11 @@ def run_diagnostics(filename):
         print(f"Full text: {block['text'][:200]!r}")
 
         for span in block["spans"]:
-            print(f"  {span['font']} | {span['size']:.1f} pt | {span['text'][:100]!r}")
+            print(
+                f"  {span['font']} | "
+                f"{span['size']:.1f} pt | "
+                f"{span['text'][:100]!r}"
+            )
 
     print("\n========== SAME-LINE FRAGMENT CANDIDATES ==========")
 
@@ -644,6 +653,7 @@ def run_diagnostics(filename):
     pages_with_candidates = 0
 
     for page_number in page_numbers:
+
         page_blocks = [
             block for block in extracted_blocks if block["page"] == page_number
         ]
@@ -677,6 +687,7 @@ def run_diagnostics(filename):
 
         for index, first in enumerate(line_records):
             for second in line_records[index + 1 :]:
+
                 if first["block"] == second["block"]:
                     continue
 
@@ -721,11 +732,12 @@ def run_diagnostics(filename):
             pages_with_candidates += 1
             total_candidates += len(page_candidates)
 
-            print(f"\nPage {page_number}: {len(page_candidates)} candidates")
+            print(f"\nPage {page_number}: " f"{len(page_candidates)} candidates")
 
             for item in page_candidates:
                 print(
-                    f"  Gap: {item['gap']:.1f} pt | Overlap: {item['overlap']:.1f} pt"
+                    f"  Gap: {item['gap']:.1f} pt | "
+                    f"Overlap: {item['overlap']:.1f} pt"
                 )
 
                 print(f"    {item['left']['text'][:70]!r}")
@@ -736,10 +748,10 @@ def run_diagnostics(filename):
                     f"    Left: {item['left']['font_size']:.1f} pt | "
                     f"Right: {item['right']['font_size']:.1f} pt"
                 )
-                centre_difference = abs(
-                    item["left"]["y_center"] - item["right"]["y_center"]
+                print(
+                    f"    Centre difference: "
+                    f"{abs(item['left']['y_center'] - item['right']['y_center']):.2f} pt"
                 )
-                print(f"    Centre difference: {centre_difference:.2f} pt")
                 print(
                     f"    Bottom difference: "
                     f"{abs(item['left']['y1'] - item['right']['y1']):.2f} pt"
@@ -753,10 +765,10 @@ def run_diagnostics(filename):
                     f"{item['gap'] / average_font_size:.2f}"
                 )
 
-                font_size_change = abs(
-                    item["left"]["font_size"] - item["right"]["font_size"]
+                print(
+                    f"    Font-size difference: "
+                    f"{abs(item['left']['font_size'] - item['right']['font_size']):.2f} pt"
                 )
-                print(f"    Font-size difference: {font_size_change:.2f} pt")
                 print(f"    Left fonts: {item['left']['fonts']}")
 
                 print(f"    Right fonts: {item['right']['fonts']}")
@@ -776,7 +788,8 @@ def run_diagnostics(filename):
                     f"{item['right']['y1']:.1f})"
                 )
                 print(
-                    f"    Left height: {item['left']['y1'] - item['left']['y0']:.2f} pt"
+                    f"    Left height: "
+                    f"{item['left']['y1'] - item['left']['y0']:.2f} pt"
                 )
 
                 print(
@@ -800,7 +813,9 @@ def run_diagnostics(filename):
     collecting_title = False
 
     for block in content_blocks:
+
         if block["category"] == "chapter_label":
+
             # finalise the previous chapter before starting the next one
             if current_chapter:
                 current_chapter["title"] = " ".join(
@@ -822,6 +837,7 @@ def run_diagnostics(filename):
 
         # the final chapter has no following label to trigger the finalisation
         if current_chapter is not None:
+
             if collecting_title and block["category"] == "chapter_title":
                 current_chapter["title_parts"].append(block["text"])
                 continue
@@ -839,6 +855,7 @@ def run_diagnostics(filename):
     # divide each chapter into sections and subsections while preserving
     # introductory content that appears before the first section heading
     for chapter in chapters:
+
         chapter["intro_blocks"] = []
         chapter["sections"] = []
 
@@ -846,7 +863,9 @@ def run_diagnostics(filename):
         current_subsection = None
 
         for block in chapter["blocks"]:
+
             if block["category"] == "section_heading":
+
                 current_section = {
                     "heading": block,
                     "blocks": [],
@@ -857,7 +876,9 @@ def run_diagnostics(filename):
                 current_subsection = None
 
             elif block["category"] == "subheading":
+
                 if current_section is not None:
+
                     current_subsection = {
                         "heading": block,
                         "blocks": [],
@@ -1006,19 +1027,19 @@ def run_diagnostics(filename):
     print("\n========== MIXED SIZE BLOCK SAMPLES ==========")
 
     for block in mixed_size_blocks[:25]:
-        print(f"\nPage {block['page']} | Category: {block['category']}")
+        print(f"\nPage {block['page']} | " f"Category: {block['category']}")
 
         print(f"Text: {block['text'][:150]!r}")
 
         print("  Ordinary spans:")
 
         for span in block["ordinary_spans"]:
-            print(f"    {span['size']:.1f} pt | {span['text'][:60]!r}")
+            print(f"    {span['size']:.1f} pt | " f"{span['text'][:60]!r}")
 
         print("  Large spans:")
 
         for span in block["large_spans"]:
-            print(f"    {span['size']:.1f} pt | {span['text'][:60]!r}")
+            print(f"    {span['size']:.1f} pt | " f"{span['text'][:60]!r}")
 
     # organise content using detected canto headings as boundaries
     # this uses the same general approach as chapter organisation
@@ -1036,10 +1057,12 @@ def run_diagnostics(filename):
     current_canto = None
 
     for block in content_blocks:
+
         candidate = canto_heading_blocks.get(id(block))
 
         # start a new canto whenever a detected heading is encountered
         if candidate is not None:
+
             current_canto = {
                 "number": candidate["number"],
                 "value": candidate["value"],
@@ -1109,7 +1132,7 @@ def run_diagnostics(filename):
     print(f"Total corrections: {len(chapter_title_corrections)}")
 
     for block in chapter_title_corrections[:25]:
-        print(f"\nPage {block['page']} | {block['current']} -> {block['proposed']}")
+        print(f"\nPage {block['page']} | " f"{block['current']} -> {block['proposed']}")
 
         print(
             f"Largest: {block['largest_size']:.1f} pt | "
@@ -1184,7 +1207,8 @@ def run_diagnostics(filename):
             return []
 
         gaps = [
-            rows[i]["y_center"] - rows[i - 1]["y_center"] for i in range(1, len(rows))
+            rows[i]["y_center"] - rows[i - 1]["y_center"]
+            for i in range(1, len(rows))
         ]
         normal_spacing = median(gaps)
 
@@ -1276,7 +1300,9 @@ def run_diagnostics(filename):
             original_rows = build_page_layout(original_page_blocks)["rows"]
 
             original_gap_candidates.extend(
-                collect_gap_candidates(original_rows, canto["number"], page_number)
+                collect_gap_candidates(
+                    original_rows, canto["number"], page_number
+                )
             )
             reconstructed_gap_candidates.extend(
                 collect_gap_candidates(rows, canto["number"], page_number)
@@ -1414,7 +1440,8 @@ def run_diagnostics(filename):
         gap_candidate_signature(candidate) for candidate in original_gap_candidates
     }
     reconstructed_signatures = {
-        gap_candidate_signature(candidate) for candidate in reconstructed_gap_candidates
+        gap_candidate_signature(candidate)
+        for candidate in reconstructed_gap_candidates
     }
     original_ratio_lookup = {
         gap_candidate_signature(candidate): candidate["ratio"]
@@ -1432,10 +1459,8 @@ def run_diagnostics(filename):
     print("\n========== ORIGINAL VS RECONSTRUCTED GAP CANDIDATES ==========")
     print(f"Original-line candidates: {len(original_gap_candidates)}")
     print(f"Reconstructed-line candidates: {len(reconstructed_gap_candidates)}")
-    matching_count = len(original_signatures & reconstructed_signatures)
-    print(f"Matching candidates: {matching_count}")
-    original_only_count = len(original_signatures - reconstructed_signatures)
-    print(f"Original-only candidates: {original_only_count}")
+    print(f"Matching candidates: {len(original_signatures & reconstructed_signatures)}")
+    print(f"Original-only candidates: {len(original_signatures - reconstructed_signatures)}")
     print(
         "Reconstructed-only candidates: "
         f"{len(reconstructed_signatures - original_signatures)}"
@@ -1444,7 +1469,10 @@ def run_diagnostics(filename):
         "Candidates with changed gap ratios (> 0.001): "
         f"{sum(difference > 0.001 for difference in ratio_differences)}"
     )
-    print(f"Maximum gap-ratio difference: {max(ratio_differences, default=0):.4f}")
+    print(
+        "Maximum gap-ratio difference: "
+        f"{max(ratio_differences, default=0):.4f}"
+    )
 
     center_spread_candidates = [
         candidate
@@ -1679,7 +1707,9 @@ def run_diagnostics(filename):
                     "canto": canto_number,
                     "page": next_row["page"],
                     "ratio": boundary["ratio"],
-                    "before": " ".join(line["text"] for line in previous_row["lines"]),
+                    "before": " ".join(
+                        line["text"] for line in previous_row["lines"]
+                    ),
                     "after": " ".join(line["text"] for line in next_row["lines"]),
                 }
             )
@@ -1716,6 +1746,7 @@ def run_diagnostics(filename):
     print(f"\nPDF Extraction completed in {extraction_time:.2f} seconds.")
 
     document.close()
+
 
 
 def run_diagnostics_cli():
