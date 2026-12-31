@@ -2,6 +2,7 @@
 
 import re
 import time
+from pathlib import Path
 
 import pymupdf
 
@@ -9,6 +10,31 @@ from .heuristics import classify_block
 from .images import prepare_image
 from .ocr import ocr_page_data, page_needs_ocr
 from .text_cleanup import clean_text
+
+
+class PdfOpenError(ValueError):
+    """Raised when a PDF file cannot be opened for conversion."""
+
+
+def open_pdf(filename):
+    """Open a PDF file and raise a clear error when it cannot be read."""
+    path = Path(filename)
+    if not path.is_file():
+        raise FileNotFoundError(f"PDF file not found: {path}")
+    try:
+        document = pymupdf.open(path)
+    except Exception as error:
+        raise PdfOpenError(
+            f"Could not open {path.name}: the file is damaged or is not a PDF "
+            f"({error})."
+        ) from error
+    if document.needs_pass:
+        document.close()
+        raise PdfOpenError(
+            f"Could not open {path.name}: the PDF is password protected."
+        )
+    return document
+
 
 # Text-only extraction flags. By default "dict" extraction also decodes every
 # image on the page, which is slow for scans and large photos. Images are
@@ -154,7 +180,7 @@ def _extract_epub_image_block(
 
 # extracts text and layout metadata from the pdf for structure analysis
 def extract_pdf(filename, progress_callback=None, ocr=False, stats=None):
-    document = pymupdf.open(filename)
+    document = open_pdf(filename)
 
     extraction_start = time.perf_counter()
 

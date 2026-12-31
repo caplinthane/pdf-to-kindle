@@ -1,8 +1,9 @@
 """Tests for PDF extraction and lazy image decoding."""
 
 import pymupdf
+import pytest
 
-from pdf_to_kindle.extraction import extract_pdf
+from pdf_to_kindle.extraction import PdfOpenError, extract_pdf, open_pdf
 
 
 def _pixmap():
@@ -23,6 +24,38 @@ def _make_pdf(path, pages):
     document.save(path)
     document.close()
     return path
+
+
+class TestOpenPdf:
+    def test_missing_file_is_reported(self, tmp_path):
+        with pytest.raises(FileNotFoundError, match="PDF file not found"):
+            open_pdf(tmp_path / "missing.pdf")
+
+    def test_damaged_file_has_clear_error(self, tmp_path):
+        damaged = tmp_path / "damaged.pdf"
+        damaged.write_bytes(b"not a pdf at all")
+        with pytest.raises(PdfOpenError, match="damaged or is not a PDF"):
+            extract_pdf(damaged)
+
+    def test_password_protected_file_has_clear_error(self, tmp_path):
+        protected = tmp_path / "protected.pdf"
+        document = pymupdf.open()
+        document.new_page()
+        document.save(
+            protected,
+            encryption=pymupdf.PDF_ENCRYPT_AES_256,
+            user_pw="secret",
+            owner_pw="owner",
+        )
+        document.close()
+        with pytest.raises(PdfOpenError, match="password protected"):
+            extract_pdf(protected)
+
+    def test_valid_pdf_opens(self, tmp_path):
+        pdf = _make_pdf(tmp_path / "valid.pdf", [{"text": "Some text"}])
+        document = open_pdf(pdf)
+        assert len(document) == 1
+        document.close()
 
 
 class TestExtractImages:
@@ -62,3 +95,9 @@ class TestExtractImages:
         assert len(image_blocks) == 1
         assert image_blocks[0]["is_cover"] is True
         assert image_blocks[0]["image_data"]
+
+    def test_damaged_file_is_reported(self, tmp_path):
+        damaged = tmp_path / "broken.pdf"
+        damaged.write_bytes(b"broken")
+        with pytest.raises(PdfOpenError, match="broken.pdf"):
+            extract_pdf(damaged)
