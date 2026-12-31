@@ -1,3 +1,4 @@
+# Licensed under GNU AGPL-3.0-only. See LICENSE.
 """AZW3 exporter for EPUBs produced by this project."""
 
 import posixpath

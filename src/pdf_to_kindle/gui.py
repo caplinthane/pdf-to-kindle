@@ -1,3 +1,4 @@
+# Licensed under GNU AGPL-3.0-only. See LICENSE.
 """PyQt desktop interface for converting PDFs for Kindle."""
 
 import sys

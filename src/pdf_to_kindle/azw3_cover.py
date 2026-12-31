@@ -1,3 +1,4 @@
+# Licensed under GNU AGPL-3.0-only. See LICENSE.
 """Cover thumbnail helpers for AZW3 export."""
 
 from io import BytesIO

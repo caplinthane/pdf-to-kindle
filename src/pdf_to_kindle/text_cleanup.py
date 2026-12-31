@@ -1,3 +1,4 @@
+# Licensed under GNU AGPL-3.0-only. See LICENSE.
 """Text normalisation for text extracted from PDF pages."""
 
 import re

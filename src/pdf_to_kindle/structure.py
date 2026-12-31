@@ -1,3 +1,4 @@
+# Licensed under GNU AGPL-3.0-only. See LICENSE.
 """Build chapters, sections, and poetry stanzas from extracted blocks."""
 
 from .cantos import detect_canto_headings
