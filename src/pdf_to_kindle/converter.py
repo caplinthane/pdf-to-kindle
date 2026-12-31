@@ -158,4 +158,5 @@ def convert_pdf(
         "block_count": len(extracted_blocks),
         "extraction_time": extraction_time,
         "ocr_pages": stats.get("ocr_pages", 0),
+        "image_warnings": list(stats.get("image_warnings", [])),
     }

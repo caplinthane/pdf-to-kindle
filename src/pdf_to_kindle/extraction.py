@@ -16,7 +16,9 @@ from .text_cleanup import clean_text
 _TEXT_FLAGS = pymupdf.TEXTFLAGS_DICT & ~pymupdf.TEXT_PRESERVE_IMAGES
 
 
-def _collect_image_blocks(document, page, page_number, page_rect, has_page_text):
+def _collect_image_blocks(
+    document, page, page_number, page_rect, has_page_text, image_warnings=None
+):
     """Return EPUB image blocks for one page without decoding skipped images."""
     page_area = page_rect.width * page_rect.height
     try:
@@ -83,14 +85,16 @@ def _collect_image_blocks(document, page, page_number, page_rect, has_page_text)
             "height": extracted.get("height", info.get("height")),
         }
         block = _extract_epub_image_block(
-            image_block, page_number, page_rect, has_page_text
+            image_block, page_number, page_rect, has_page_text, image_warnings
         )
         if block is not None:
             blocks.append(block)
     return blocks
 
 
-def _extract_epub_image_block(image_block, page_number, page_rect, has_page_text):
+def _extract_epub_image_block(
+    image_block, page_number, page_rect, has_page_text, image_warnings=None
+):
     image_data = image_block.get("image")
     if not isinstance(image_data, bytes):
         return None
@@ -113,9 +117,21 @@ def _extract_epub_image_block(image_block, page_number, page_rect, has_page_text
         )
     except ValueError as error:
         print(f"Skipping unsupported image on page {page_number}: {error}")
+        if image_warnings is not None:
+            image_warnings.append(
+                {
+                    "page": page_number,
+                    "message": f"Skipping unsupported image: {error}",
+                    "skipped": True,
+                }
+            )
         return None
     for warning in warnings:
         print(f"Image warning on page {page_number}: {warning}")
+        if image_warnings is not None:
+            image_warnings.append(
+                {"page": page_number, "message": warning, "skipped": False}
+            )
 
     return {
         "page": page_number,
@@ -143,6 +159,7 @@ def extract_pdf(filename, progress_callback=None, ocr=False, stats=None):
     extraction_start = time.perf_counter()
 
     extracted_blocks = []
+    image_warnings = stats.setdefault("image_warnings", []) if stats is not None else []
 
     page_count = len(document)
     for page_index in range(page_count):
@@ -283,7 +300,12 @@ def extract_pdf(filename, progress_callback=None, ocr=False, stats=None):
 
         extracted_blocks.extend(
             _collect_image_blocks(
-                document, page, page_index + 1, page_rect, has_page_text
+                document,
+                page,
+                page_index + 1,
+                page_rect,
+                has_page_text,
+                image_warnings,
             )
         )
 
