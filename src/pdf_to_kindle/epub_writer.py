@@ -7,9 +7,11 @@ from pathlib import Path
 from uuid import uuid4
 from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
+from .text_cleanup import clean_text, join_lines
+
 
 def _escape_xml(value):
-    text = str(value)
+    text = clean_text(str(value))
     valid_text = "".join(
         character
         for character in text
@@ -57,7 +59,7 @@ def _render_block(block, image_paths):
     if block.get("category") == "image":
         return _render_image(block, image_paths)
     lines = block.get("lines") or block.get("text", "").splitlines()
-    text = " ".join(line.strip() for line in lines if line.strip())
+    text = join_lines(lines)
     return f"<p>{_escape_xml(text)}</p>" if text else ""
 
 
@@ -107,9 +109,7 @@ def _render_canto(canto, image_paths):
         def append_stanza():
             if current_stanza_rows:
                 body.append(
-                    '<p class="stanza">'
-                    + "<br />".join(current_stanza_rows)
-                    + "</p>"
+                    '<p class="stanza">' + "<br />".join(current_stanza_rows) + "</p>"
                 )
 
         for _, _, _, item_type, stanza_index, item in ordered_items:
@@ -120,19 +120,12 @@ def _render_canto(canto, image_paths):
                 body.append(_render_image(item, image_paths))
                 continue
 
-            if (
-                current_stanza_rows
-                and stanza_index != current_stanza_index
-            ):
+            if current_stanza_rows and stanza_index != current_stanza_index:
                 append_stanza()
                 current_stanza_rows = []
 
             current_stanza_index = stanza_index
-            row_text = " ".join(
-                line["text"].strip()
-                for line in item["lines"]
-                if line["text"].strip()
-            )
+            row_text = join_lines([line["text"] for line in item["lines"]])
             if row_text:
                 current_stanza_rows.append(_escape_xml(row_text))
 
@@ -185,22 +178,68 @@ def _render_chapter(chapter, index, image_paths):
     return "\n".join(part for part in body if part)
 
 
+def _group_blocks_by_outline(blocks, outline_sections):
+    """Assign each content block to the latest outline entry at or before it."""
+    entries = sorted(outline_sections, key=lambda entry: entry["page"])
+    if not entries:
+        return []
+    grouped = []
+    current_entry_id = None
+    current_entry = None
+    current_blocks = []
+    for block in blocks:
+        page = block.get("page", 0)
+        match = None
+        for entry in entries:
+            if entry["page"] <= page:
+                match = entry
+            else:
+                break
+        entry_id = id(match) if match is not None else None
+        if not grouped or entry_id != current_entry_id:
+            current_entry_id = entry_id
+            current_entry = match
+            current_blocks = []
+            grouped.append((current_entry, current_blocks))
+        current_blocks.append(block)
+    return grouped
+
+
+def _render_outline_sections(structure, image_paths):
+    outline_sections = structure.get("outline_sections", [])
+    content_blocks = structure.get("content_blocks", [])
+    sections = []
+    for entry, blocks in _group_blocks_by_outline(content_blocks, outline_sections):
+        title = entry["title"] if entry is not None else "Front matter"
+        body = _render_blocks(blocks, image_paths)
+        if not body:
+            continue
+        if entry is not None:
+            body = f"<h1>{_escape_xml(title)}</h1>\n{body}"
+        sections.append((title, body))
+    return sections
+
+
 def _book_sections(structure, image_paths):
     cantos = structure.get("cantos", [])
     chapters = structure.get("chapters", [])
+    outline_sections = structure.get("outline_sections", [])
 
     if cantos:
         sections = []
         front_matter = structure.get("unassigned_blocks", [])
         if front_matter:
-            sections.append(
-                ("Front matter", _render_blocks(front_matter, image_paths))
-            )
+            sections.append(("Front matter", _render_blocks(front_matter, image_paths)))
         for canto in cantos:
             title = canto.get("heading", {}).get("text", "").strip()
             title = title or f"Canto {canto['number']}"
             sections.append((title, _render_canto(canto, image_paths)))
         return sections
+
+    if len(outline_sections) >= 2:
+        outline_book_sections = _render_outline_sections(structure, image_paths)
+        if len(outline_book_sections) >= 2:
+            return outline_book_sections
 
     if chapters:
         content_blocks = structure.get("content_blocks", [])
@@ -215,22 +254,20 @@ def _book_sections(structure, image_paths):
         sections = []
         front_matter = content_blocks[:first_chapter_index]
         if front_matter:
-            sections.append(
-                ("Front matter", _render_blocks(front_matter, image_paths))
-            )
+            sections.append(("Front matter", _render_blocks(front_matter, image_paths)))
         for index, chapter in enumerate(chapters, start=1):
             title = f"Chapter {chapter.get('number', index)}"
             if chapter.get("title"):
                 title += f": {chapter['title']}"
-            sections.append(
-                (title, _render_chapter(chapter, index, image_paths))
-            )
+            sections.append((title, _render_chapter(chapter, index, image_paths)))
         return sections
 
     content_blocks = structure.get("content_blocks", [])
-    return [
-        ("Content", _render_blocks(content_blocks, image_paths))
-    ] if content_blocks else []
+    return (
+        [("Content", _render_blocks(content_blocks, image_paths))]
+        if content_blocks
+        else []
+    )
 
 
 def _xhtml_document(title, body, stylesheet=True):
@@ -239,7 +276,7 @@ def _xhtml_document(title, body, stylesheet=True):
         if stylesheet
         else ""
     )
-    return f'''<?xml version="1.0" encoding="utf-8"?>
+    return f"""<?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE html>
 <html xmlns="http://www.w3.org/1999/xhtml"
       xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="en" lang="en">
@@ -252,36 +289,33 @@ def _xhtml_document(title, body, stylesheet=True):
 {body}
 </body>
 </html>
-'''
+"""
+
+
+def _section_href(index):
+    return f"section-{index:03d}.xhtml"
 
 
 def _navigation_document(sections):
     items = []
     for index, (title, _) in enumerate(sections, start=1):
         items.append(
-            f'<li><a href="content.xhtml#section-{index}">{_escape_xml(title)}</a></li>'
+            f'<li><a href="{_section_href(index)}">{_escape_xml(title)}</a></li>'
         )
     body = (
         '<nav epub:type="toc" id="toc">'
-        "<h1>Contents</h1>\n<ol>\n"
-        + "\n".join(items)
-        + "\n</ol>\n</nav>"
+        "<h1>Contents</h1>\n<ol>\n" + "\n".join(items) + "\n</ol>\n</nav>"
     )
     return _xhtml_document("Contents", body, stylesheet=False)
 
 
-def _content_document(sections):
-    parts = []
-    for index, (_, body) in enumerate(sections, start=1):
-        parts.append(f'<section id="section-{index}">\n{body}\n</section>')
-    return _xhtml_document("Book", "\n".join(parts))
+def _section_document(title, body):
+    return _xhtml_document(title, body)
 
 
-def _package_document(title, creator, identifier, images):
+def _package_document(title, creator, identifier, images, sections):
     modified = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    creator_item = (
-        f"<dc:creator>{_escape_xml(creator)}</dc:creator>" if creator else ""
-    )
+    creator_item = f"<dc:creator>{_escape_xml(creator)}</dc:creator>" if creator else ""
     image_items = []
     for asset_path, image in images.items():
         asset_id = Path(asset_path).stem
@@ -291,7 +325,18 @@ def _package_document(title, creator, identifier, images):
             f'media-type="{image["media_type"]}"{cover_property} />'
         )
     image_manifest = "\n    ".join(image_items)
-    return f'''<?xml version="1.0" encoding="utf-8"?>
+    section_items = []
+    spine_items = []
+    for index, _ in enumerate(sections, start=1):
+        item_id = f"section-{index:03d}"
+        section_items.append(
+            f'<item id="{item_id}" href="{_section_href(index)}" '
+            'media-type="application/xhtml+xml" />'
+        )
+        spine_items.append(f'<itemref idref="{item_id}" />')
+    section_manifest = "\n    ".join(section_items)
+    spine_manifest = "\n    ".join(spine_items)
+    return f"""<?xml version="1.0" encoding="utf-8"?>
 <package xmlns="http://www.idpf.org/2007/opf" version="3.0"
          unique-identifier="book-id" xml:lang="en">
   <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
@@ -302,16 +347,17 @@ def _package_document(title, creator, identifier, images):
     <meta property="dcterms:modified">{modified}</meta>
   </metadata>
   <manifest>
-    <item id="content" href="content.xhtml" media-type="application/xhtml+xml" />
-    <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav" />
+    <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml"
+          properties="nav" />
     <item id="styles" href="styles.css" media-type="text/css" />
+    {section_manifest}
     {image_manifest}
   </manifest>
   <spine>
-    <itemref idref="content" />
+    {spine_manifest}
   </spine>
 </package>
-'''
+"""
 
 
 def write_epub(structure, title, creator, output_path):
@@ -323,9 +369,7 @@ def write_epub(structure, title, creator, output_path):
             continue
         image_data = block.get("image_data")
         image_format = block.get("image_ext")
-        media_type = {"jpeg": "image/jpeg", "png": "image/png"}.get(
-            image_format
-        )
+        media_type = {"jpeg": "image/jpeg", "png": "image/png"}.get(image_format)
         if not image_data or not media_type:
             continue
 
@@ -358,18 +402,19 @@ def write_epub(structure, title, creator, output_path):
         epub.writestr("mimetype", "application/epub+zip", compress_type=ZIP_STORED)
         epub.writestr(
             "META-INF/container.xml",
-            '''<?xml version="1.0" encoding="UTF-8"?>
+            """<?xml version="1.0" encoding="UTF-8"?>
 <container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
   <rootfiles>
-    <rootfile full-path="OEBPS/package.opf" media-type="application/oebps-package+xml" />
+    <rootfile full-path="OEBPS/package.opf"
+            media-type="application/oebps-package+xml" />
   </rootfiles>
 </container>
-''',
+""",
             compress_type=ZIP_DEFLATED,
         )
         epub.writestr(
             "OEBPS/package.opf",
-            _package_document(title, creator, identifier, images),
+            _package_document(title, creator, identifier, images, sections),
             compress_type=ZIP_DEFLATED,
         )
         epub.writestr(
@@ -377,11 +422,12 @@ def write_epub(structure, title, creator, output_path):
             _navigation_document(sections),
             compress_type=ZIP_DEFLATED,
         )
-        epub.writestr(
-            "OEBPS/content.xhtml",
-            _content_document(sections),
-            compress_type=ZIP_DEFLATED,
-        )
+        for index, (section_title, body) in enumerate(sections, start=1):
+            epub.writestr(
+                f"OEBPS/{_section_href(index)}",
+                _section_document(section_title, body),
+                compress_type=ZIP_DEFLATED,
+            )
         epub.writestr(
             "OEBPS/styles.css",
             "body { line-height: 1.45; }\n"
