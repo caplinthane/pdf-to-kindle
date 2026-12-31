@@ -8,6 +8,7 @@ from statistics import median
 from .azw3_writer import Azw3ExportError, write_azw3
 from .azw3_validation import validate_azw3
 from .epub_writer import default_epub_path, write_epub
+from .text_cleanup import clean_text
 
 
 def classify_block(text, font_size, fonts):
@@ -877,7 +878,7 @@ def extract_pdf(filename, progress_callback=None):
                     continue
 
                 line_text = "".join(span["text"] for span in spans)
-                line_text = line_text.replace("\x07", "").strip()
+                line_text = clean_text(line_text).strip()
 
                 if not line_text:
                     continue
