@@ -1,10 +1,12 @@
 """Build chapters, sections, and poetry stanzas from extracted blocks."""
 
-from .heuristics import (
-    _prepare_fiction_chapter_blocks,
-    detect_canto_headings,
+from .cantos import detect_canto_headings
+from .chapter_headings import (
     detect_fiction_chapter_headings,
     detect_typographic_headings,
+)
+from .heuristics import (
+    _prepare_fiction_chapter_blocks,
     reconstruct_visual_lines,
     segment_stanzas,
 )

@@ -1,14 +1,15 @@
 """Exploratory PDF diagnostics for inspecting extraction and stanza layout."""
 
 import sys
-from statistics import median
-from PIL import Image
 from io import BytesIO
+from statistics import median
 
-from .main import (
+from PIL import Image
+
+from pdf_to_kindle.cantos import detect_canto_headings
+from pdf_to_kindle.extraction import extract_pdf
+from pdf_to_kindle.heuristics import (
     classify_block,
-    detect_canto_headings,
-    extract_pdf,
     reconstruct_visual_lines,
     segment_stanzas,
 )

@@ -84,7 +84,7 @@ This checks the Palm database, KF8 indexes, and text records. It cannot guarante
 Run PDF extraction diagnostics separately:
 
 ```bash
-pdf-to-kindle-diagnostics path/to/book.pdf
+python tools/diagnostics.py path/to/book.pdf
 ```
 
 ## Development

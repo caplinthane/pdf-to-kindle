@@ -21,7 +21,6 @@ pdf-to-kindle = "pdf_to_kindle.gui:main"
 [project.scripts]
 pdf-to-kindle-cli = "pdf_to_kindle.main:main"
 pdf-to-kindle-check-azw3 = "pdf_to_kindle.azw3_validation:main"
-pdf-to-kindle-diagnostics = "pdf_to_kindle.diagnostics:run_diagnostics_cli"
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -40,7 +39,7 @@ addopts = "-q"
 [tool.ruff]
 line-length = 88
 target-version = "py310"
-exclude = ["src/pdf_to_kindle/diagnostics.py"]
+exclude = ["tools"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP"]

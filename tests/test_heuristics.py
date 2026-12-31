@@ -2,9 +2,9 @@
 
 import pytest
 
-from pdf_to_kindle.heuristics import detect_fiction_chapter_headings
-from pdf_to_kindle.main import (
+from pdf_to_kindle.heuristics import (
     classify_block,
+    detect_fiction_chapter_headings,
     is_valid_roman_numeral,
     normalise_canto_numeral,
     roman_numeral_to_int,
