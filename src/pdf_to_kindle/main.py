@@ -8,6 +8,7 @@ from statistics import median
 from .azw3_writer import Azw3ExportError, write_azw3
 from .azw3_validation import validate_azw3
 from .epub_writer import default_epub_path, write_epub
+from .images import prepare_image
 from .text_cleanup import clean_text
 
 
@@ -773,22 +774,17 @@ def _extract_epub_image_block(
     ):
         return None
 
-    image_format = image_block.get("ext", "").lower()
-    if image_format in {"jpg", "jpeg"}:
-        image_format = "jpeg"
-    if image_block.get("mask") or image_format not in {"jpeg", "png"}:
-        try:
-            pixmap = pymupdf.Pixmap(image_data)
-            if image_block.get("mask"):
-                mask = pymupdf.Pixmap(image_block["mask"])
-                pixmap = pymupdf.Pixmap(pixmap, mask)
-            image_data = pixmap.tobytes("png")
-            image_format = "png"
-        except Exception as error:
-            print(
-                f"Skipping unsupported image on page {page_number}: {error}"
-            )
-            return None
+    try:
+        image_data, image_format, warnings = prepare_image(
+            image_data,
+            mask_data=image_block.get("mask"),
+            image_format=image_block.get("ext", ""),
+        )
+    except ValueError as error:
+        print(f"Skipping unsupported image on page {page_number}: {error}")
+        return None
+    for warning in warnings:
+        print(f"Image warning on page {page_number}: {warning}")
 
     return {
         "page": page_number,
