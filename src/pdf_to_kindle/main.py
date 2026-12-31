@@ -1,4 +1,4 @@
-"""Command line entry point and shared exports for the converter."""
+"""Command line entry point for the converter."""
 
 import sys
 from pathlib import Path
@@ -7,30 +7,7 @@ from .azw3_validation import validate_azw3
 from .azw3_writer import Azw3ExportError, write_azw3
 from .epub_writer import default_epub_path, write_epub
 from .extraction import PdfOpenError, extract_pdf
-from .heuristics import (
-    classify_block,
-    detect_canto_headings,
-    detect_fiction_chapter_headings,
-    is_valid_roman_numeral,
-    normalise_canto_numeral,
-    reconstruct_visual_lines,
-    roman_numeral_to_int,
-    segment_stanzas,
-)
 from .structure import analyze_structure
-
-__all__ = [
-    "analyze_structure",
-    "classify_block",
-    "detect_canto_headings",
-    "detect_fiction_chapter_headings",
-    "extract_pdf",
-    "is_valid_roman_numeral",
-    "normalise_canto_numeral",
-    "reconstruct_visual_lines",
-    "roman_numeral_to_int",
-    "segment_stanzas",
-]
 
 
 def main():
