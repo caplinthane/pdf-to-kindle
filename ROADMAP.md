@@ -23,6 +23,8 @@ with tests, merged into `main` with `--no-ff`.
 | `feature/integration-tests` | End-to-end test: generate a PDF, convert to EPUB and AZW3, validate AZW3. | `tests/test_converter.py` |
 | `feature/ci-lint` | Fix all ruff findings, format code, add GitHub Actions CI (`ruff check`, `ruff format --check`, `pytest`). | CI |
 | `feature/split-main` | Split `main.py` (1,146 lines) into `heuristics.py`, `extraction.py`, `structure.py`; `main.py` is a thin CLI with re-exports. | existing tests |
+| `docs/readme-roadmap` | README feature list, development commands, this roadmap. | docs |
+| `feature/layout-tests` | Tests for `reconstruct_visual_lines`, `segment_stanzas`, and AZW3 validation error paths. | `tests/test_layout.py`, `tests/test_azw3_validation.py` |
 
 ## Next phases
 
@@ -38,6 +40,10 @@ with tests, merged into `main` with `--no-ff`.
 ### Phase 2: structure
 
 - [x] PDF outline first.
+- [ ] Split sections over about 500 KB into parts (107 books have one section
+  over 500 KB; the largest is 9 MB).
+- [ ] Join hyphenated lines across block and page boundaries (31 books still
+  have hyphenation, 16,638 cases in total).
 - [ ] Use outline levels to nest `h2` inside chapter sections.
 - [ ] Normalise chapter labels from the PDF font size relative to body text
   (remove the fixed 35/20/16 pt thresholds).
@@ -49,13 +55,17 @@ with tests, merged into `main` with `--no-ff`.
 
 - [x] Image mask size mismatch and unsupported colours.
 - [x] One XHTML file per section.
-- [ ] Record image warnings in the conversion result, not only stdout.
+- [ ] Record image warnings in the conversion result, not only stdout
+  (450 images had a mask size mismatch and 9 had another problem).
+- [ ] Report unreadable PDF files to the user (4 files in this library could
+  not be opened).
 - [ ] Language from metadata instead of hard-coded `en`.
 - [ ] Run `epubcheck` in CI on a sample output.
 
 ### Phase 4: scanned PDFs
 
-- [ ] Detect PDFs with no text layer or mostly image pages.
+- [ ] Detect PDFs with no text layer or mostly image pages (67 books in this
+  library need OCR; 33 have no text at all).
 - [ ] Add an optional OCR fallback (Tesseract via `pytesseract` or
   `ocrmypdf`) behind an extra, off by default.
 - [ ] Report OCR use in the GUI and in the result.
@@ -64,11 +74,11 @@ with tests, merged into `main` with `--no-ff`.
 
 - [x] Module split and test coverage for new code.
 - [x] Lint, format, CI.
-- [ ] Profile the slowest books (for example a 5,047-page collection took
-  about 250 s) and reduce repeated work in block analysis.
-- [ ] Add module-level tests for `heuristics.py` layout functions
+- [ ] Profile the slowest books (the slowest took 2,046 s for 660 pages) and
+  reduce repeated work in block analysis and image conversion.
+- [x] Add module-level tests for `heuristics.py` layout functions
   (`reconstruct_visual_lines`, `segment_stanzas`).
-- [ ] Add tests for `azw3_validation.py` error paths.
+- [x] Add tests for `azw3_validation.py` error paths.
 - [ ] Parallel batch conversion in the GUI (worker processes).
 
 ## Test coverage plan
@@ -88,4 +98,53 @@ with tests, merged into `main` with `--no-ff`.
 
 ## Evaluation
 
-Filled in after the run on the DOWNLOADED BOOKS folder completes.
+Run on 1,136 PDFs in `~/Desktop/DOWNLOADED BOOKS` with the improved code.
+Outputs are in `/home/caplin/p2k_eval2/out`; one JSON result per book is in
+`/home/caplin/p2k_eval2/results`.
+
+### Results
+
+- 1,132 of 1,136 converted to EPUB and AZW3 and passed AZW3 validation.
+- 4 PDFs could not be opened (damaged files): Constraint Processing, Fundamentals
+  of Computational Neuroscience, Linear Programming and Theory of Games,
+  Mocked with Death.
+- Total conversion time: 35,951 s (about 10 hours of CPU time with 8 workers).
+  Median: 7.0 s per book. The slowest books took 2,046 s (660 pages), 1,957 s
+  (930 pages), and 1,686 s (842 pages).
+- Word recall from PDF to EPUB: median near 1.0. 3 books have recall below
+  0.90, all image-only scans.
+
+### Quality after the changes
+
+| Measure | Count |
+| --- | --- |
+| Ligature glyphs | 0 files |
+| Soft hyphens | 0 files |
+| Bad characters (U+FFFD, control chars) | 0 files |
+| End-of-line hyphenation left | 31 files, 16,638 cases |
+| No `h1` heading | 163 books |
+| One section only | 122 books |
+| One section over 500 KB | 107 books (largest 9.1 MB) |
+| Stanza markup used | 156 books |
+| Books with images | 1,120 (122,976 images) |
+| Image mask warnings (image kept) | 450 images in 16 books |
+| Needs OCR (no text or image-only pages) | 67 books (33 have no text) |
+
+### Before and after (171 books run with old and new code)
+
+| Measure | Old code | New code |
+| --- | --- | --- |
+| No heading | 91 | 20 |
+| One section only | 87 | 18 |
+| Ligature files | 15 | 0 |
+| Hyphenation cases | 28,582 | 1,664 |
+| Files with a section over 500 KB | 86 | 17 |
+| Stanza books | 21 | 21 |
+
+### Next from these results
+
+1. OCR fallback for the 67 scanned books.
+2. Split large sections and remove hyphenation across block and page boundaries.
+3. Heading detection for the 163 books without a heading (no outline and no
+  detected chapter label).
+4. Reduce conversion time for large illustrated books.
