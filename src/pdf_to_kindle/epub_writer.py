@@ -7,9 +7,11 @@ from pathlib import Path
 from uuid import uuid4
 from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
+from .text_cleanup import clean_text, join_lines
+
 
 def _escape_xml(value):
-    text = str(value)
+    text = clean_text(str(value))
     valid_text = "".join(
         character
         for character in text
@@ -57,7 +59,7 @@ def _render_block(block, image_paths):
     if block.get("category") == "image":
         return _render_image(block, image_paths)
     lines = block.get("lines") or block.get("text", "").splitlines()
-    text = " ".join(line.strip() for line in lines if line.strip())
+    text = join_lines(lines)
     return f"<p>{_escape_xml(text)}</p>" if text else ""
 
 
@@ -128,11 +130,7 @@ def _render_canto(canto, image_paths):
                 current_stanza_rows = []
 
             current_stanza_index = stanza_index
-            row_text = " ".join(
-                line["text"].strip()
-                for line in item["lines"]
-                if line["text"].strip()
-            )
+            row_text = join_lines([line["text"] for line in item["lines"]])
             if row_text:
                 current_stanza_rows.append(_escape_xml(row_text))
 
