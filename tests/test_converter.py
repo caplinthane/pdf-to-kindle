@@ -12,6 +12,16 @@ from pdf_to_kindle.converter import (
 )
 
 
+def _make_image_pdf(path):
+    document = pymupdf.open()
+    page = document.new_page()
+    pixmap = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 20, 20), False)
+    page.insert_image(pymupdf.Rect(50, 300, 150, 400), pixmap=pixmap)
+    document.save(path)
+    document.close()
+    return path
+
+
 def _make_pdf(path):
     document = pymupdf.open()
     for number, title in ((1, "The First Chapter"), (2, "The Second Chapter")):
@@ -62,6 +72,7 @@ class TestConvertPdf:
         assert epub_path.is_file()
         assert azw3_path.is_file()
         assert info["page_count"] == 2
+        assert info["image_warnings"] == []
 
         report = validate_azw3(azw3_path)
         assert report.valid, report.errors
@@ -79,6 +90,22 @@ class TestConvertPdf:
         info = convert_pdf(pdf, tmp_path / "out", create_epub=True, create_azw3=False)
         assert "EPUB" in info["paths"]
         assert "AZW3" not in info["paths"]
+
+    def test_image_warnings_are_in_result(self, tmp_path, monkeypatch):
+        pdf = _make_image_pdf(tmp_path / "image.pdf")
+        message = "image mask size does not match the image; mask ignored"
+
+        def fake_prepare_image(image_data, mask_data=None, image_format=""):
+            del mask_data, image_format
+            return image_data, "png", [message]
+
+        monkeypatch.setattr(
+            "pdf_to_kindle.extraction.prepare_image", fake_prepare_image
+        )
+        info = convert_pdf(pdf, tmp_path / "out", create_epub=True, create_azw3=False)
+        assert info["image_warnings"] == [
+            {"page": 1, "message": message, "skipped": False}
+        ]
 
     def test_missing_pdf_raises(self, tmp_path):
         try:

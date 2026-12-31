@@ -30,6 +30,7 @@ with tests, merged into `main` with `--no-ff`.
 | `feature/stanza-hyphenation` | Join words broken with a hyphen at the end of a stanza line (15,236 of 16,646 left cases were of this kind). | `tests/test_epub_writer.py` |
 | `feature/heading-detection` | New `detect_typographic_headings`: when a book has no outline, no chapters and no cantos, short blocks set larger than the body text become section headings (`h1`). | `tests/test_heading_detection.py` |
 | `feature/outline-nesting` | Deeper outline entries (level 2) become `h2` inside their chapter section (`h1`) instead of separate files. | `tests/test_outline.py` |
+| `feature/image-warnings` | Image warnings and skipped images are recorded in the conversion result (`image_warnings`) and shown as a count in the GUI, not only printed to stdout. | `tests/test_images.py`, `tests/test_converter.py` |
 | `feature/faster-conversion` | Text extraction no longer decodes images (`get_text` flags without images); only images kept for the EPUB are decoded. PNG images without a mask pass through unchanged. Chapter-marker search keeps one best path per marker value instead of copying all paths (much less work on books with many numbered blocks). | `tests/test_extraction.py`, `tests/test_images.py`, `tests/test_heuristics.py` |
 
 ## Next phases
@@ -64,7 +65,7 @@ with tests, merged into `main` with `--no-ff`.
 
 - [x] Image mask size mismatch and unsupported colours.
 - [x] One XHTML file per section.
-- [ ] Record image warnings in the conversion result, not only stdout
+- [x] Record image warnings in the conversion result, not only stdout
   (450 images had a mask size mismatch and 9 had another problem).
 - [ ] Report unreadable PDF files to the user (4 files in this library could
   not be opened).

@@ -3,6 +3,7 @@
 import pymupdf
 import pytest
 
+from pdf_to_kindle.extraction import _extract_epub_image_block
 from pdf_to_kindle.images import prepare_image
 
 
@@ -82,3 +83,53 @@ class TestPrepareImage:
         assert data[:8] == b"\x89PNG\r\n\x1a\n"
         assert image_format == "png"
         assert warnings == []
+
+
+class _PageRect:
+    width = 100
+    height = 100
+
+
+def _image_block(image, mask=None, image_format="png"):
+    return {
+        "image": image,
+        "mask": mask,
+        "ext": image_format,
+        "bbox": (10, 10, 50, 50),
+        "width": 4,
+        "height": 4,
+    }
+
+
+class TestExtractImageWarnings:
+    def test_clean_image_records_no_warnings(self):
+        image = _pixmap(pymupdf.csRGB).tobytes("png")
+        warnings = []
+        block = _extract_epub_image_block(
+            _image_block(image), 2, _PageRect(), True, warnings
+        )
+        assert block is not None
+        assert warnings == []
+
+    def test_unreadable_mask_is_recorded_as_warning(self):
+        image = _pixmap(pymupdf.csRGB).tobytes("png")
+        warnings = []
+        block = _extract_epub_image_block(
+            _image_block(image, mask=b"not a pixmap"), 3, _PageRect(), True, warnings
+        )
+        assert block is not None
+        assert len(warnings) == 1
+        assert warnings[0]["page"] == 3
+        assert warnings[0]["skipped"] is False
+        assert "mask" in warnings[0]["message"]
+
+    def test_unsupported_image_is_recorded_as_skipped(self):
+        warnings = []
+        block = _extract_epub_image_block(
+            _image_block(b"not an image"), 4, _PageRect(), True, warnings
+        )
+        assert block is None
+        assert len(warnings) == 1
+        assert warnings[0]["page"] == 4
+        assert warnings[0]["skipped"] is True
+        assert "unsupported" in warnings[0]["message"]
