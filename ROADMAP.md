@@ -64,11 +64,13 @@ with tests, merged into `main` with `--no-ff`.
 
 ### Phase 4: scanned PDFs
 
-- [ ] Detect PDFs with no text layer or mostly image pages (67 books in this
+- [x] Detect pages with no text layer but with images (67 books in this
   library need OCR; 33 have no text at all).
-- [ ] Add an optional OCR fallback (Tesseract via `pytesseract` or
-  `ocrmypdf`) behind an extra, off by default.
-- [ ] Report OCR use in the GUI and in the result.
+- [x] Add an optional OCR fallback with Tesseract through PyMuPDF
+  (`feature/ocr-fallback`). It is off by default and needs Tesseract.
+- [x] Report OCR use in the GUI and in the result (`ocr_pages`).
+- [ ] Run OCR on the 67 scanned books when Tesseract is installed and check
+  the text quality.
 
 ### Phase 5: performance and code quality
 

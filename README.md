@@ -17,6 +17,7 @@ PDF to Kindle analyzes a PDF's text and layout, then creates EPUB and/or AZW3 fi
 - Clean text: expand ligature glyphs, remove soft hyphens, and join words split at the line end with a hyphen.
 - Preserve eligible embedded illustrations and convert images with masks or unusual colours to PNG.
 - Write one XHTML file and one spine item per section, so large books stay small per file.
+- Optional OCR for scanned pages with no text layer. Turn on "OCR scanned pages" in the app. This needs the Tesseract OCR program installed on your system.
 - Create AZW3 with the project's Python writer and check its file structure.
 
 ## Install
