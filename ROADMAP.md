@@ -88,7 +88,8 @@ with tests, merged into `main` with `--no-ff`.
   as inline images, so OCR skipped them and no images were kept
   (`feature/inline-image-ocr`).
 - [ ] Run OCR on the 67 scanned books when Tesseract is installed and check
-  the text quality.
+  the text quality. 48 books are done (see "OCR evaluation" below); 19 are
+  not started.
 
 ### Phase 5: performance and code quality
 
@@ -169,3 +170,30 @@ Outputs are in `/home/caplin/p2k_eval2/out`; one JSON result per book is in
 3. Heading detection for the 163 books without a heading (no outline and no
   detected chapter label).
 4. Reduce conversion time for large illustrated books.
+
+### OCR evaluation
+
+An OCR run on 48 of the 67 scanned books stopped early (19 books not
+started). Script and results are in `/home/caplin/p2k_ocr`; outputs are in
+`/home/caplin/p2k_ocr/out`.
+
+- 48 of 48 books converted, 0 failed. 19,110 pages; OCR read 10,756 pages.
+- Time: 64,692 s in total (about 18 hours with one worker); median 798 s
+  per book; slowest 6,630 s (Delphi Complete Works of William Blake, 2,488
+  pages).
+- Output size: 1.6 GB.
+- Word coverage of the PDF dictionary text layer: median 0.893, minimum
+  0.000.
+- 20 books had no text before OCR. 19 gained text (median coverage 0.863).
+  One book still had no text: `Introduction to Algorithms - Udi Manber`.
+  It has no text layer and stores each scan as an inline image, so both OCR
+  and image extraction skipped every page. Fixed in
+  `feature/inline-image-ocr`.
+- Lowest coverage: anatomy and drawing books (0.716–0.828), where pages
+  have few words and many labels or drawings. Text is still usable.
+- The 339-page Manber book was skipped by OCR entirely. After the inline
+  image fix, OCR reads its pages.
+
+Next from OCR: run the remaining 19 books; test OCR on the Manber book and
+other inline-image scans; improve OCR for anatomy and drawing books is low
+priority because the missing text is mostly labels.
