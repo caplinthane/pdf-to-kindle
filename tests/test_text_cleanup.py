@@ -45,6 +45,19 @@ class TestJoinLines:
     def test_joins_soft_hyphenated_word(self):
         assert join_lines(["under\u00ad", "stand"]) == "understand"
 
+    def test_joins_hyphenated_word_inside_one_line(self):
+        assert join_lines(["extra- ordinary"]) == "extraordinary"
+        assert join_lines(["extra-   ordinary"]) == "extraordinary"
+
+    def test_keeps_suspended_compound_break(self):
+        assert join_lines(["two- and three-child"]) == "two- and three-child"
+        assert join_lines(["two-", "and three-child"]) == "two- and three-child"
+        assert join_lines(["input- or output-only"]) == "input- or output-only"
+
+    def test_keeps_inline_hyphen_before_capital_or_number(self):
+        assert join_lines(["Anglo- Saxon"]) == "Anglo- Saxon"
+        assert join_lines(["1990- 1995"]) == "1990- 1995"
+
     def test_cleans_lines(self):
         assert join_lines(["de\ufb01ne", "it"]) == "define it"
 
