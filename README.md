@@ -1,11 +1,13 @@
 <div align="center">
   <img src="assets/cat-logo.svg" alt="PDF to Kindle cat logo" width="170">
   <h1>PDF to Kindle</h1>
-  <p>Turn fiction and poetry PDFs into EPUB and AZW3 ebooks.</p>
+  <p>Turn PDFs into EPUB and AZW3 ebooks.</p>
   <p><strong>Desktop app / Batch conversion / Linux and Windows</strong></p>
 </div>
 
-PDF to Kindle analyzes a PDF's text and layout, then creates EPUB and/or AZW3 files. It is designed for novels, poetry, and other text-focused books.
+PDF to Kindle analyzes a PDF's text and layout, then creates EPUB and/or AZW3 files.
+
+![PDF to Kindle desktop app](assets/app-screenshot.png)
 
 ## Features
 
@@ -40,7 +42,42 @@ py -3 -m venv .venv
 python -m pip install -e .
 ```
 
+### Tesseract for OCR (optional)
+
+OCR reads text from scanned pages. It needs the Tesseract program.
+Install it before you turn on "OCR scanned pages" in the app or use `ocr=True` in the API.
+
+Linux (Debian, Ubuntu):
+
+```bash
+sudo apt install tesseract-ocr
+```
+
+Linux (Fedora):
+
+```bash
+sudo dnf install tesseract
+```
+
+Linux (Arch):
+
+```bash
+sudo pacman -S tesseract
+```
+
+Windows (with winget):
+
+```powershell
+winget install UB-Mannheim.TesseractOCR
+```
+
+You can also download the Windows installer from the UB Mannheim Tesseract page. To check that Tesseract is installed, run `tesseract --version`.
+
 ## Use the desktop app
+
+![Conversion options dialog](assets/options-dialog.png)
+
+![Short demo of the desktop app](assets/app-demo.gif)
 
 Start the app:
 
@@ -86,6 +123,26 @@ Run PDF extraction diagnostics separately:
 ```bash
 python tools/diagnostics.py path/to/book.pdf
 ```
+
+## Python API
+
+Use `convert_pdf` to convert a PDF from your own Python code:
+
+```python
+from pdf_to_kindle.converter import convert_pdf
+
+result = convert_pdf(
+    "book.pdf",
+    "output/book",
+    create_epub=True,
+    create_azw3=True,
+)
+print(result["paths"]["EPUB"])
+print(result["paths"]["AZW3"])
+print(result["page_count"], result["ocr_pages"])
+```
+
+Pass `ocr=True` to read scanned pages with Tesseract. `create_epub` and `create_azw3` choose the output formats. The result also contains `block_count`, `extraction_time` and `image_warnings`. Add `progress_callback=my_function` to receive `(percent, message)` updates.
 
 ## Development
 
