@@ -6,6 +6,7 @@ import pytest
 from pdf_to_kindle.extraction import (
     PdfOpenError,
     extract_pdf,
+    get_document_language,
     mark_repeated_page_furniture,
     open_pdf,
 )
@@ -128,6 +129,42 @@ class TestRepeatedPageFurniture:
         assert len(headers) == 6
         bodies = [b for b in blocks if b["category"] == "body"]
         assert len(bodies) == 6
+
+
+class TestDocumentLanguage:
+    def test_missing_language_defaults_to_english(self, tmp_path):
+        pdf = _make_pdf(tmp_path / "plain.pdf", [{"text": "Hello"}])
+        document = open_pdf(pdf)
+        try:
+            assert get_document_language(document) == "en"
+        finally:
+            document.close()
+
+    def test_valid_catalog_language_is_used(self, tmp_path):
+        pdf = tmp_path / "french.pdf"
+        document = pymupdf.open()
+        document.new_page()
+        document.xref_set_key(document.pdf_catalog(), "Lang", "(fr-CA)")
+        document.save(pdf)
+        document.close()
+        document = open_pdf(pdf)
+        try:
+            assert get_document_language(document) == "fr-CA"
+        finally:
+            document.close()
+
+    def test_invalid_language_defaults_to_english(self, tmp_path):
+        pdf = tmp_path / "bad.pdf"
+        document = pymupdf.open()
+        document.new_page()
+        document.xref_set_key(document.pdf_catalog(), "Lang", "(not a language)")
+        document.save(pdf)
+        document.close()
+        document = open_pdf(pdf)
+        try:
+            assert get_document_language(document) == "en"
+        finally:
+            document.close()
 
 
 class TestExtractImages:
