@@ -59,6 +59,47 @@ def _inline_image_blocks(page):
     return blocks
 
 
+def _furniture_key(text):
+    """Normalise a line for comparison across pages, ignoring page numbers."""
+    key = re.sub(r"\d+", " ", text.casefold())
+    return re.sub(r"\W+", " ", key).strip()
+
+
+def mark_repeated_page_furniture(blocks, page_heights):
+    """Mark lines repeated at the top or bottom of many pages as furniture."""
+    page_count = len(page_heights)
+    if page_count < 4:
+        return
+    min_pages = max(3, round(page_count * 0.3))
+    top_pages = {}
+    bottom_pages = {}
+    candidates = []
+    for block in blocks:
+        if block.get("category") != "body":
+            continue
+        page_height = page_heights.get(block["page"])
+        if not page_height:
+            continue
+        key = _furniture_key(block.get("text", ""))
+        if len(key) < 3:
+            continue
+        y0 = block["bbox"][1]
+        y1 = block["bbox"][3]
+        if y1 <= page_height * 0.12:
+            band = top_pages
+        elif y0 >= page_height * 0.88:
+            band = bottom_pages
+        else:
+            continue
+        band.setdefault(key, set()).add(block["page"])
+        candidates.append((block, key, band))
+    for block, key, band in candidates:
+        if len(band[key]) >= min_pages:
+            block["category"] = (
+                "running_header" if band is top_pages else "publication_footer"
+            )
+
+
 def _collect_image_blocks(
     document, page, page_number, page_rect, has_page_text, image_warnings=None
 ):
@@ -225,10 +266,12 @@ def extract_pdf(filename, progress_callback=None, ocr=False, stats=None):
     image_warnings = stats.setdefault("image_warnings", []) if stats is not None else []
 
     page_count = len(document)
+    page_heights = {}
     for page_index in range(page_count):
         page = document[page_index]
         page_rect = page.rect
         page_height = page_rect.height
+        page_heights[page_index + 1] = page_height
         if progress_callback is None:
             print(
                 f"\rExtracting PDF: page {page_index + 1}/{page_count}",
@@ -372,5 +415,6 @@ def extract_pdf(filename, progress_callback=None, ocr=False, stats=None):
             )
         )
 
+    mark_repeated_page_furniture(extracted_blocks, page_heights)
     extraction_time = time.perf_counter() - extraction_start
     return document, extracted_blocks, extraction_time

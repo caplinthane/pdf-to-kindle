@@ -3,7 +3,12 @@
 import pymupdf
 import pytest
 
-from pdf_to_kindle.extraction import PdfOpenError, extract_pdf, open_pdf
+from pdf_to_kindle.extraction import (
+    PdfOpenError,
+    extract_pdf,
+    mark_repeated_page_furniture,
+    open_pdf,
+)
 
 
 def _pixmap():
@@ -56,6 +61,73 @@ class TestOpenPdf:
         document = open_pdf(pdf)
         assert len(document) == 1
         document.close()
+
+
+def _furniture_block(text, page, y0, category="body"):
+    return {
+        "text": text,
+        "page": page,
+        "bbox": (72, y0, 300, y0 + 12),
+        "category": category,
+    }
+
+
+class TestRepeatedPageFurniture:
+    def test_repeated_header_and_footer_are_marked(self):
+        blocks = []
+        for page in range(1, 7):
+            blocks.append(_furniture_block(f"THE SAMPLE BOOK {page}", page, 70))
+            blocks.append(_furniture_block("Some body text here.", page, 300))
+            blocks.append(_furniture_block("Copyright 2026", page, 760))
+        heights = {page: 800 for page in range(1, 7)}
+        mark_repeated_page_furniture(blocks, heights)
+        assert [b["category"] for b in blocks[0::3]] == ["running_header"] * 6
+        assert [b["category"] for b in blocks[1::3]] == ["body"] * 6
+        assert [b["category"] for b in blocks[2::3]] == ["publication_footer"] * 6
+
+    def test_line_seen_on_too_few_pages_is_kept(self):
+        blocks = [
+            _furniture_block("A unique header", 1, 70),
+            _furniture_block("A unique header", 2, 70),
+            _furniture_block("A unique header", 3, 300),
+            _furniture_block("A unique header", 4, 300),
+        ]
+        heights = {page: 800 for page in range(1, 5)}
+        mark_repeated_page_furniture(blocks, heights)
+        assert [b["category"] for b in blocks] == ["body"] * 4
+
+    def test_heading_categories_are_not_touched(self):
+        blocks = [
+            _furniture_block("CHAPTER 1", page, 70, "chapter_label")
+            for page in range(1, 7)
+        ]
+        heights = {page: 800 for page in range(1, 7)}
+        mark_repeated_page_furniture(blocks, heights)
+        assert [b["category"] for b in blocks] == ["chapter_label"] * 6
+
+    def test_short_documents_are_not_changed(self):
+        blocks = [_furniture_block("Header", page, 10) for page in range(1, 4)]
+        heights = {page: 800 for page in range(1, 4)}
+        mark_repeated_page_furniture(blocks, heights)
+        assert [b["category"] for b in blocks] == ["body"] * 3
+
+    def test_repeated_header_is_extracted_as_furniture(self, tmp_path):
+        document = pymupdf.open()
+        for page_number in range(1, 7):
+            page = document.new_page(width=400, height=800)
+            page.insert_text((72, 80), f"THE SAMPLE BOOK {page_number}", fontsize=10)
+            page.insert_text(
+                (72, 300), f"Body text on page {page_number}.", fontsize=11
+            )
+        pdf = tmp_path / "repeated.pdf"
+        document.save(pdf)
+        document.close()
+        document, blocks, _ = extract_pdf(pdf)
+        document.close()
+        headers = [b for b in blocks if b["category"] == "running_header"]
+        assert len(headers) == 6
+        bodies = [b for b in blocks if b["category"] == "body"]
+        assert len(bodies) == 6
 
 
 class TestExtractImages:
