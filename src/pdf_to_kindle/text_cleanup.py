@@ -33,13 +33,36 @@ def clean_text(text):
     return _MULTIPLE_SPACES.sub(" ", text)
 
 
+# Words after a hyphen that show a suspended compound, like
+# "two- and three-child". The hyphen and space must stay.
+_COMPOUND_BREAK_WORDS = {"and", "or", "to"}
+_INLINE_HYPHEN_BREAK = re.compile(r"(?<=[A-Za-z])- +([a-z][A-Za-z]*)")
+
+
 def _is_line_end_dehyphenation(previous, following):
     """Decide if two lines must be joined without a space or hyphen."""
     if not previous.endswith("-") or previous.endswith("--"):
         return False
     if len(previous) < 2 or not previous[-2].isalpha():
         return False
-    return bool(following) and following[0].islower()
+    if not following or not following[0].islower():
+        return False
+    word = re.match(r"[a-z]+", following)
+    if word and word.group(0) in _COMPOUND_BREAK_WORDS:
+        return False
+    return True
+
+
+def _join_inline_hyphenation(text):
+    """Join broken words like "extra- ordinary" inside one line."""
+
+    def replace(match):
+        word = match.group(1)
+        if word in _COMPOUND_BREAK_WORDS:
+            return match.group(0)
+        return word
+
+    return _INLINE_HYPHEN_BREAK.sub(replace, text)
 
 
 def join_lines(lines):
@@ -63,4 +86,4 @@ def join_lines(lines):
         else:
             result = f"{result} {line}"
         soft_join = ends_soft
-    return result
+    return _join_inline_hyphenation(result)
