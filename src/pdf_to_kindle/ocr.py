@@ -41,7 +41,13 @@ def page_needs_ocr(page_data, page):
     if page_has_text(page_data):
         return False
     try:
-        return bool(page.get_images())
+        if page.get_images():
+            return True
+    except Exception:
+        pass
+    try:
+        # get_images misses inline images (xref 0), which some scanners write.
+        return bool(page.get_image_info())
     except Exception:
         return False
 

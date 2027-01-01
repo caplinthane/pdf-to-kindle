@@ -84,6 +84,9 @@ with tests, merged into `main` with `--no-ff`.
 - [x] Add an optional OCR fallback with Tesseract through PyMuPDF
   (`feature/ocr-fallback`). It is off by default and needs Tesseract.
 - [x] Report OCR use in the GUI and in the result (`ocr_pages`).
+- [x] Detect and extract inline images (xref 0). Scans from XSane store pages
+  as inline images, so OCR skipped them and no images were kept
+  (`feature/inline-image-ocr`).
 - [ ] Run OCR on the 67 scanned books when Tesseract is installed and check
   the text quality.
 
