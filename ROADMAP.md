@@ -36,6 +36,7 @@ with tests, merged into `main` with `--no-ff`.
 | `feature/raise-min-versions` | Raise minimum dependency versions to `PyMuPDF>=2.3` and `Pillow>=13.0`, to exclude builds with known parser safety fixes missing. | `pyproject.toml` |
 | `feature/report-unreadable-pdfs` | New `open_pdf` / `PdfOpenError`: missing, damaged and password-protected PDFs give a clear error in the GUI, the CLI and the API instead of a raw PyMuPDF error. | `tests/test_extraction.py`, `tests/test_converter.py` |
 | `feature/image-warnings` | Image warnings and skipped images are recorded in the conversion result (`image_warnings`) and shown as a count in the GUI, not only printed to stdout. | `tests/test_images.py`, `tests/test_converter.py` |
+| `feature/language-metadata` | Read the book language from the PDF catalog (`/Lang`); write it into the EPUB `xml:lang`, `lang` and `dc:language`. Fall back to `en` when missing or invalid. | `tests/test_extraction.py`, `tests/test_converter.py` |
 | `feature/join-word-hyphen` | Join broken words like "extra- ordinary" inside one line; keep suspended compounds like "two- and three-child" and "Anglo- Saxon". | `tests/test_text_cleanup.py` |
 | `feature/repeated-headers-footers` | Mark lines repeated near the top or bottom of at least 3 pages (and 30% of pages) as page furniture, so they are removed from the book text. | `tests/test_extraction.py` |
 | `docs/readme-media` | Add app screenshot, demo clip and options dialog image to the README; add Python API example and Tesseract install steps; widen the description to all PDFs; fix checkbox text colour. | `README.md`, `assets/` |
@@ -79,7 +80,8 @@ with tests, merged into `main` with `--no-ff`.
   (450 images had a mask size mismatch and 9 had another problem).
 - [x] Report unreadable PDF files to the user (4 files in this library could
   not be opened).
-- [ ] Language from metadata instead of hard-coded `en`.
+- [x] Language from metadata instead of hard-coded `en`
+  (`feature/language-metadata`).
 - [ ] Run `epubcheck` in CI on a sample output.
 
 ### Phase 4: scanned PDFs

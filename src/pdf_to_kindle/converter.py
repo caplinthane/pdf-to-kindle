@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 from .azw3_validation import validate_azw3
 from .azw3_writer import write_azw3
 from .epub_writer import write_epub
-from .extraction import extract_pdf
+from .extraction import extract_pdf, get_document_language
 from .ocr import ensure_available
 from .paths import unique_output_path
 from .structure import analyze_structure
@@ -108,6 +108,7 @@ def convert_pdf(
         metadata = document.metadata or {}
         title = metadata.get("title") or pdf_path.stem
         creator = metadata.get("author") or ""
+        language = get_document_language(document)
     finally:
         document.close()
 
@@ -116,7 +117,7 @@ def convert_pdf(
     if create_epub:
         epub_path = unique_output_path(output_directory, output_stem, ".epub")
         report(78, "Creating EPUB…")
-        write_epub(structure, title, creator, epub_path)
+        write_epub(structure, title, creator, epub_path, language=language)
         generated_paths["EPUB"] = epub_path
 
     if create_azw3:
@@ -126,7 +127,7 @@ def convert_pdf(
         else:
             with TemporaryDirectory() as temporary_directory:
                 temporary_epub = Path(temporary_directory) / f"{output_stem}.epub"
-                write_epub(structure, title, creator, temporary_epub)
+                write_epub(structure, title, creator, temporary_epub, language=language)
                 temporary_azw3 = write_azw3(temporary_epub)
                 validation = validate_azw3(temporary_azw3)
                 if not validation.valid:

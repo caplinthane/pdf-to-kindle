@@ -413,16 +413,17 @@ def _split_sections(sections, max_bytes=MAX_SECTION_BYTES):
     return result
 
 
-def _xhtml_document(title, body, stylesheet=True):
+def _xhtml_document(title, body, stylesheet=True, language="en"):
     stylesheet_link = (
         '<link rel="stylesheet" type="text/css" href="styles.css" />'
         if stylesheet
         else ""
     )
+    language = _escape_xml(language or "en")
     return f"""<?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE html>
 <html xmlns="http://www.w3.org/1999/xhtml"
-      xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="en" lang="en">
+      xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="{language}" lang="{language}">
 <head>
   <title>{_escape_xml(title)}</title>
   <meta charset="utf-8" />
@@ -439,7 +440,7 @@ def _section_href(index):
     return f"section-{index:03d}.xhtml"
 
 
-def _navigation_document(sections):
+def _navigation_document(sections, language="en"):
     items = []
     for index, (title, _) in enumerate(sections, start=1):
         items.append(
@@ -449,14 +450,15 @@ def _navigation_document(sections):
         '<nav epub:type="toc" id="toc">'
         "<h1>Contents</h1>\n<ol>\n" + "\n".join(items) + "\n</ol>\n</nav>"
     )
-    return _xhtml_document("Contents", body, stylesheet=False)
+    return _xhtml_document("Contents", body, stylesheet=False, language=language)
 
 
-def _section_document(title, body):
-    return _xhtml_document(title, body)
+def _section_document(title, body, language="en"):
+    return _xhtml_document(title, body, language=language)
 
 
-def _package_document(title, creator, identifier, images, sections):
+def _package_document(title, creator, identifier, images, sections, language="en"):
+    language = _escape_xml(language or "en")
     modified = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     creator_item = f"<dc:creator>{_escape_xml(creator)}</dc:creator>" if creator else ""
     image_items = []
@@ -481,12 +483,12 @@ def _package_document(title, creator, identifier, images, sections):
     spine_manifest = "\n    ".join(spine_items)
     return f"""<?xml version="1.0" encoding="utf-8"?>
 <package xmlns="http://www.idpf.org/2007/opf" version="3.0"
-         unique-identifier="book-id" xml:lang="en">
+         unique-identifier="book-id" xml:lang="{language}">
   <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
     <dc:identifier id="book-id">urn:uuid:{identifier}</dc:identifier>
     <dc:title>{_escape_xml(title)}</dc:title>
     {creator_item}
-    <dc:language>en</dc:language>
+    <dc:language>{language}</dc:language>
     <meta property="dcterms:modified">{modified}</meta>
   </metadata>
   <manifest>
@@ -503,7 +505,7 @@ def _package_document(title, creator, identifier, images, sections):
 """
 
 
-def write_epub(structure, title, creator, output_path):
+def write_epub(structure, title, creator, output_path, language="en"):
     """Write an EPUB 3 archive and return its path."""
     image_paths = {}
     images = {}
@@ -559,18 +561,20 @@ def write_epub(structure, title, creator, output_path):
         )
         epub.writestr(
             "OEBPS/package.opf",
-            _package_document(title, creator, identifier, images, sections),
+            _package_document(
+                title, creator, identifier, images, sections, language=language
+            ),
             compress_type=ZIP_DEFLATED,
         )
         epub.writestr(
             "OEBPS/nav.xhtml",
-            _navigation_document(sections),
+            _navigation_document(sections, language=language),
             compress_type=ZIP_DEFLATED,
         )
         for index, (section_title, body) in enumerate(sections, start=1):
             epub.writestr(
                 f"OEBPS/{_section_href(index)}",
-                _section_document(section_title, body),
+                _section_document(section_title, body, language=language),
                 compress_type=ZIP_DEFLATED,
             )
         epub.writestr(

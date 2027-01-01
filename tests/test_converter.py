@@ -85,6 +85,20 @@ class TestConvertPdf:
             assert "Chapter One" in section
             assert "extraordinary text" in section
 
+    def test_epub_language_comes_from_pdf_catalog(self, tmp_path):
+        pdf = _make_pdf(tmp_path / "sample.pdf")
+        document = pymupdf.open(pdf)
+        document.xref_set_key(document.pdf_catalog(), "Lang", "(de-DE)")
+        document.saveIncr()
+        document.close()
+        info = convert_pdf(pdf, tmp_path / "out", create_epub=True, create_azw3=False)
+        with ZipFile(info["paths"]["EPUB"]) as archive:
+            package = archive.read("OEBPS/package.opf").decode()
+            section = archive.read("OEBPS/section-001.xhtml").decode()
+        assert "<dc:language>de-DE</dc:language>" in package
+        assert 'xml:lang="de-DE"' in package
+        assert 'lang="de-DE"' in section
+
     def test_epub_only(self, tmp_path):
         pdf = _make_pdf(tmp_path / "sample.pdf")
         info = convert_pdf(pdf, tmp_path / "out", create_epub=True, create_azw3=False)
