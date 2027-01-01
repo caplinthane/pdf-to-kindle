@@ -403,7 +403,7 @@ QLabel#mutedText, QLabel#statusText {{ color: {MUTED}; }}
 QLabel#errorText {{ color: #ff7777; }}
 QLineEdit {{ background: #1b1920; color: {TEXT}; border: 1px solid #3a3542;
              border-radius: 5px; padding: 8px; }}
-QCheckBox {{ spacing: 8px; }}
+QCheckBox {{ color: {TEXT}; spacing: 8px; }}
 QCheckBox::indicator {{ width: 16px; height: 16px; }}
 QProgressBar {{ background: #29252f; border: 0; border-radius: 5px; height: 10px; }}
 QProgressBar::chunk {{ background: {PURPLE}; border-radius: 5px; }}
