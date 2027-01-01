@@ -36,6 +36,8 @@ with tests, merged into `main` with `--no-ff`.
 | `feature/raise-min-versions` | Raise minimum dependency versions to `PyMuPDF>=2.3` and `Pillow>=13.0`, to exclude builds with known parser safety fixes missing. | `pyproject.toml` |
 | `feature/report-unreadable-pdfs` | New `open_pdf` / `PdfOpenError`: missing, damaged and password-protected PDFs give a clear error in the GUI, the CLI and the API instead of a raw PyMuPDF error. | `tests/test_extraction.py`, `tests/test_converter.py` |
 | `feature/image-warnings` | Image warnings and skipped images are recorded in the conversion result (`image_warnings`) and shown as a count in the GUI, not only printed to stdout. | `tests/test_images.py`, `tests/test_converter.py` |
+| `feature/repeated-headers-footers` | Mark lines repeated near the top or bottom of at least 3 pages (and 30% of pages) as page furniture, so they are removed from the book text. | `tests/test_extraction.py` |
+| `docs/readme-media` | Add app screenshot, demo clip and options dialog image to the README; add Python API example and Tesseract install steps; widen the description to all PDFs; fix checkbox text colour. | `README.md`, `assets/` |
 | `feature/faster-conversion` | Text extraction no longer decodes images (`get_text` flags without images); only images kept for the EPUB are decoded. PNG images without a mask pass through unchanged. Chapter-marker search keeps one best path per marker value instead of copying all paths (much less work on books with many numbered blocks). | `tests/test_extraction.py`, `tests/test_images.py`, `tests/test_heuristics.py` |
 
 ## Next phases
@@ -44,8 +46,9 @@ with tests, merged into `main` with `--no-ff`.
 
 - [x] Ligatures, soft hyphens, control characters, U+FFFD.
 - [x] Line-end hyphenation.
-- [ ] Remove repeated page headers and footers by pattern (same line on many
-  pages), not only by the 70 pt top margin rule.
+- [x] Remove repeated page headers and footers by pattern (same line on many
+  pages), not only by the 70 pt top margin rule
+  (`feature/repeated-headers-footers`).
 - [ ] Detect dot leaders and index tables.
 - [ ] Optional OCR cleanup list for common scan errors ("vvith" -> "with").
 
