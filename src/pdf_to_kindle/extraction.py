@@ -37,6 +37,20 @@ def open_pdf(filename):
     return document
 
 
+def get_document_language(document):
+    """Return the PDF catalog language tag, or 'en' if missing or invalid."""
+    try:
+        kind, value = document.xref_get_key(document.pdf_catalog(), "Lang")
+    except Exception:
+        return "en"
+    if kind != "string" or not value:
+        return "en"
+    language = value.strip()
+    if re.fullmatch(r"[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*", language):
+        return language
+    return "en"
+
+
 # Text-only extraction flags. By default "dict" extraction also decodes every
 # image on the page, which is slow for scans and large photos. Images are
 # decoded later, and only when they are kept for the EPUB.
