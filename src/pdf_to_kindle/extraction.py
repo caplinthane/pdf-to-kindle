@@ -43,6 +43,22 @@ def open_pdf(filename):
 _TEXT_FLAGS = pymupdf.TEXTFLAGS_DICT & ~pymupdf.TEXT_PRESERVE_IMAGES
 
 
+def _inline_image_blocks(page):
+    """Return inline image blocks of one page keyed by their rounded bbox."""
+    blocks = {}
+    try:
+        page_data = page.get_text("dict", flags=pymupdf.TEXTFLAGS_DICT)
+    except Exception:
+        return blocks
+    for block in page_data.get("blocks", []):
+        image_data = block.get("image")
+        if block.get("type") != 1 or not isinstance(image_data, bytes):
+            continue
+        key = tuple(round(value, 1) for value in block.get("bbox", (0, 0, 0, 0)))
+        blocks[key] = block
+    return blocks
+
+
 def _collect_image_blocks(
     document, page, page_number, page_rect, has_page_text, image_warnings=None
 ):
@@ -82,35 +98,55 @@ def _collect_image_blocks(
         ]
 
     blocks = []
+    inline_blocks = None
     for xref, bbox, info in items:
-        if should_skip(bbox) or not isinstance(xref, int) or xref <= 0:
+        if should_skip(bbox) or not isinstance(xref, int):
             continue
-        try:
-            extracted = document.extract_image(xref)
-        except Exception:
-            continue
-        if not isinstance(extracted, dict) or not isinstance(
-            extracted.get("image"), bytes
-        ):
-            continue
-        mask_data = None
-        smask = extracted.get("smask")
-        if smask:
+        if xref > 0:
             try:
-                mask = document.extract_image(smask)
+                extracted = document.extract_image(xref)
             except Exception:
-                mask = None
-            if isinstance(mask, dict) and isinstance(mask.get("image"), bytes):
-                mask_data = mask["image"]
-        image_block = {
-            "type": 1,
-            "image": extracted["image"],
-            "ext": extracted.get("ext", ""),
-            "mask": mask_data,
-            "bbox": tuple(bbox),
-            "width": extracted.get("width", info.get("width")),
-            "height": extracted.get("height", info.get("height")),
-        }
+                continue
+            if not isinstance(extracted, dict) or not isinstance(
+                extracted.get("image"), bytes
+            ):
+                continue
+            mask_data = None
+            smask = extracted.get("smask")
+            if smask:
+                try:
+                    mask = document.extract_image(smask)
+                except Exception:
+                    mask = None
+                if isinstance(mask, dict) and isinstance(mask.get("image"), bytes):
+                    mask_data = mask["image"]
+            image_block = {
+                "type": 1,
+                "image": extracted["image"],
+                "ext": extracted.get("ext", ""),
+                "mask": mask_data,
+                "bbox": tuple(bbox),
+                "width": extracted.get("width", info.get("width")),
+                "height": extracted.get("height", info.get("height")),
+            }
+        else:
+            # Inline images have no xref; read their bytes from the page text.
+            if inline_blocks is None:
+                inline_blocks = _inline_image_blocks(page)
+            key = tuple(round(value, 1) for value in bbox)
+            source = inline_blocks.get(key)
+            if source is None:
+                continue
+            mask_data = source.get("mask")
+            image_block = {
+                "type": 1,
+                "image": source["image"],
+                "ext": source.get("ext", ""),
+                "mask": mask_data if isinstance(mask_data, bytes) else None,
+                "bbox": tuple(bbox),
+                "width": source.get("width"),
+                "height": source.get("height"),
+            }
         block = _extract_epub_image_block(
             image_block, page_number, page_rect, has_page_text, image_warnings
         )
