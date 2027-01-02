@@ -11,18 +11,18 @@
     </linearGradient>
   </defs>
   <rect width="260" height="220" rx="28" fill="url(#background)"/>
-  <g fill="none" stroke="#f5f2fa" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M78 108 66 43q-1-7 6-4l41 20q17-6 34 0l41-20q7-3 6 4l-12 65c-2 20-22 34-48 36-26-2-46-16-48-36Z"/>
-    <path d="M97 97q10 11 20 0M143 97q10 11 20 0"/>
-    <path d="M125 113q5 7 10 0" stroke="url(#purple)"/>
+  <g fill="none" stroke="#f5f2fa" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" transform="translate(0 -6)">
+    <path d="M92 112C85 107 82 100 84 92L74 43Q72 33 82 37L117 57Q130 52 143 57L178 37Q188 33 186 43L176 92C178 100 175 107 168 112C160 124 146 130 130 130C114 130 100 124 92 112Z"/>
+    <path d="M99 91q9 10 18 0M143 91q9 10 18 0"/>
+    <path d="M124 103q6 7 12 0" stroke="url(#purple)"/>
   </g>
   <g fill="#f5f2fa" stroke="#f5f2fa" stroke-width="6" stroke-linejoin="round">
-    <path d="M52 142q40-20 78-4v56q-38-16-78 4Z"/>
-    <path d="M208 142q-40-20-78-4v56q38-16 78 4Z"/>
+    <path d="M34 142q48-22 96 0v60q-48-20-96 0Z"/>
+    <path d="M226 142q-48-22-96 0v60q48-20 96 0Z"/>
   </g>
-  <path d="M130 138v56" fill="none" stroke="url(#purple)" stroke-width="6" stroke-linecap="round"/>
+  <path d="M130 144v60" fill="none" stroke="url(#purple)" stroke-width="6" stroke-linecap="round"/>
   <g fill="none" stroke="#08080b" stroke-width="4" stroke-linecap="round" opacity="0.4">
-    <path d="M72 158q22-10 40-4M72 175q22-10 40-4M146 154q12-6 24-3M146 171q12-6 24-3"/>
+    <path d="M54 160q26-11 50-3M54 177q26-11 50-3M156 157q24-8 50 3M156 174q24-8 50 3"/>
   </g>
-  <path d="M176 137h15v33l-7.5-7-7.5 7Z" fill="url(#purple)"/>
+  <path d="M188 136h15v36l-7.5-7-7.5 7Z" fill="url(#purple)"/>
 </svg>
