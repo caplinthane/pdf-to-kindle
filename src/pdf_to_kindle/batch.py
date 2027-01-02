@@ -26,6 +26,7 @@ def _convert_book(job):
         "source": str(pdf_path),
         "name": name,
         "error": None,
+        "formats": list(info.get("paths", {})),
         "ocr_pages": info.get("ocr_pages", 0),
         "image_warnings": len(info.get("image_warnings", [])),
     }
@@ -50,6 +51,7 @@ def convert_pdfs(
     summary = {
         "successes": [],
         "failures": [],
+        "results": [],
         "output_root": str(output_root),
         "ocr_pages": 0,
         "image_warnings": 0,
@@ -79,6 +81,7 @@ def convert_pdfs(
             summary["successes"].append(result["name"])
             summary["ocr_pages"] += result["ocr_pages"]
             summary["image_warnings"] += result["image_warnings"]
+        summary["results"].append(result)
         done += 1
         if progress_callback is not None:
             progress_callback(done, total, result["name"])

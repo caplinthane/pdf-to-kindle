@@ -2,6 +2,7 @@
 """PyQt desktop interface for converting PDFs for Kindle."""
 
 import sys
+from html import escape as escape_html
 from pathlib import Path
 
 from PyQt6.QtCore import QRectF, Qt, QThread, pyqtSignal
@@ -44,6 +45,7 @@ BODY_FONT = "Lexend"
 SUBTITLE = "EPUB and AZW3 converter"
 ASSETS_DIR = Path(__file__).resolve().parent / "assets"
 FONT_DIR = ASSETS_DIR / "fonts"
+CHECK_ICON = (ASSETS_DIR / "check.svg").as_posix()
 
 
 def load_fonts():
@@ -75,7 +77,7 @@ class ConversionWorker(QThread):
 
         def report(done, count, name):
             percent = round(done * 100 / count) if count else 100
-            self.progress.emit(percent, f"{done}/{count}: {name}")
+            self.progress.emit(percent, f"Finished {done} of {count}: {name}")
 
         summary = convert_pdfs(
             self.pdf_paths,
@@ -285,47 +287,130 @@ class KindleConverterWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.worker = None
+        self.selected_paths = []
         self.setWindowTitle("PDF to Kindle")
         self.resize(760, 700)
         self.setMinimumSize(620, 560)
+        self.setAcceptDrops(True)
 
         shell = QFrame()
         shell.setObjectName("shell")
         shell_layout = QVBoxLayout(shell)
-        shell_layout.setContentsMargins(34, 28, 34, 28)
+        shell_layout.setContentsMargins(34, 24, 34, 24)
         shell_layout.setSpacing(12)
 
         shell_layout.addWidget(BrandTitle())
-
-        shell_layout.addStretch(1)
-        shell_layout.addWidget(CatLogo())
+        shell_layout.addWidget(CatLogo(), 0, Qt.AlignmentFlag.AlignHCenter)
         shell_layout.addStretch(1)
 
-        self.status_label = QLabel("Choose one or more PDFs to get started.")
+        self.status_label = QLabel()
         self.status_label.setObjectName("statusText")
         self.status_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.status_label.setWordWrap(True)
         shell_layout.addWidget(self.status_label)
 
-        self.error_label = QLabel("")
-        self.error_label.setObjectName("errorText")
-        self.error_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.error_label.setWordWrap(True)
-        shell_layout.addWidget(self.error_label)
+        self.files_card = QFrame()
+        self.files_card.setObjectName("card")
+        files_layout = QVBoxLayout(self.files_card)
+        files_layout.setContentsMargins(14, 12, 14, 12)
+        files_layout.setSpacing(6)
+        files_header = QHBoxLayout()
+        files_title = QLabel("Selected PDFs")
+        files_title.setObjectName("cardTitle")
+        files_header.addWidget(files_title)
+        files_header.addStretch(1)
+        self.clear_button = QPushButton("Clear")
+        self.clear_button.setObjectName("smallButton")
+        self.clear_button.clicked.connect(self._clear_selection)
+        files_header.addWidget(self.clear_button)
+        files_layout.addLayout(files_header)
+        self.files_label = QLabel("")
+        self.files_label.setObjectName("cardText")
+        self.files_label.setWordWrap(True)
+        files_layout.addWidget(self.files_label)
+        self.files_card.setVisible(False)
+        shell_layout.addWidget(self.files_card)
+
+        self.result_card = QFrame()
+        self.result_card.setObjectName("card")
+        result_layout = QVBoxLayout(self.result_card)
+        result_layout.setContentsMargins(14, 12, 14, 12)
+        result_layout.setSpacing(6)
+        result_title = QLabel("Results")
+        result_title.setObjectName("cardTitle")
+        result_layout.addWidget(result_title)
+        self.result_label = QLabel("")
+        self.result_label.setObjectName("cardText")
+        self.result_label.setWordWrap(True)
+        self.result_label.setTextFormat(Qt.TextFormat.RichText)
+        result_layout.addWidget(self.result_label)
+        self.result_card.setVisible(False)
+        shell_layout.addWidget(self.result_card)
+
+        shell_layout.addStretch(1)
 
         self.progress_bar = QProgressBar()
         self.progress_bar.setRange(0, 100)
         self.progress_bar.setValue(0)
-        self.progress_bar.setTextVisible(False)
+        self.progress_bar.setTextVisible(True)
+        self.progress_bar.setFormat("%p%")
+        self.progress_bar.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.progress_bar.setFixedHeight(20)
         shell_layout.addWidget(self.progress_bar)
 
+        buttons = QHBoxLayout()
+        buttons.setSpacing(10)
+        self.choose_button = QPushButton("Choose PDFs")
+        self.choose_button.clicked.connect(self._choose_pdfs)
+        buttons.addWidget(self.choose_button, 1)
         self.convert_button = QPushButton("CONVERT   ↓")
         self.convert_button.setObjectName("primaryButton")
-        self.convert_button.clicked.connect(self._choose_pdfs)
-        shell_layout.addWidget(self.convert_button)
+        self.convert_button.setEnabled(False)
+        self.convert_button.clicked.connect(self._start_from_selection)
+        buttons.addWidget(self.convert_button, 2)
+        shell_layout.addLayout(buttons)
 
+        self._refresh_status()
         self.setCentralWidget(shell)
         self.setStyleSheet(APP_STYLESHEET)
+
+    def _refresh_status(self):
+        count = len(self.selected_paths)
+        if count:
+            noun = "PDF" if count == 1 else "PDFs"
+            self.status_label.setText(
+                f"{count} {noun} ready. Choose a folder and start."
+            )
+        else:
+            self.status_label.setText("Choose or drop PDFs to get started.")
+
+    def _set_selected_files(self, paths):
+        existing = {str(path) for path in self.selected_paths}
+        for path in paths:
+            if str(path) not in existing:
+                self.selected_paths.append(Path(path))
+                existing.add(str(path))
+        self.result_card.setVisible(False)
+        self._show_selected_files()
+        self._refresh_status()
+
+    def _show_selected_files(self):
+        count = len(self.selected_paths)
+        self.files_card.setVisible(count > 0)
+        names = [path.name for path in self.selected_paths[:6]]
+        if count > 6:
+            names.append(f"…and {count - 6} more")
+        self.files_label.setText("\n".join(names))
+        self.convert_button.setEnabled(count > 0 and self.worker is None)
+
+    def _clear_selection(self):
+        if self.worker is not None:
+            return
+        self.selected_paths = []
+        self.result_card.setVisible(False)
+        self.progress_bar.setValue(0)
+        self._show_selected_files()
+        self._refresh_status()
 
     def _choose_pdfs(self):
         pdf_paths, _ = QFileDialog.getOpenFileNames(
@@ -334,24 +419,59 @@ class KindleConverterWindow(QMainWindow):
             "",
             "PDF files (*.pdf)",
         )
-        if not pdf_paths:
-            return
+        if pdf_paths:
+            self._set_selected_files(pdf_paths)
 
-        dialog = ConversionOptionsDialog(pdf_paths, self)
+    def _start_from_selection(self):
+        if not self.selected_paths or self.worker is not None:
+            return
+        dialog = ConversionOptionsDialog(self.selected_paths, self)
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
 
         output_directory, create_epub, create_azw3, ocr = dialog.options()
         self._start_conversion(
-            pdf_paths, output_directory, create_epub, create_azw3, ocr
+            self.selected_paths, output_directory, create_epub, create_azw3, ocr
         )
+
+    def _pdf_paths_from_mime(self, mime_data):
+        if not mime_data or not mime_data.hasUrls():
+            return []
+        paths = []
+        for url in mime_data.urls():
+            path = Path(url.toLocalFile())
+            if path.is_file() and path.suffix.lower() == ".pdf":
+                paths.append(path)
+        return paths
+
+    def dragEnterEvent(self, event):
+        if self._pdf_paths_from_mime(event.mimeData()):
+            event.acceptProposedAction()
+            self.status_label.setText("Drop the PDFs to add them.")
+        else:
+            event.ignore()
+
+    def dragLeaveEvent(self, event):
+        del event
+        self._refresh_status()
+
+    def dropEvent(self, event):
+        paths = self._pdf_paths_from_mime(event.mimeData())
+        if paths:
+            event.acceptProposedAction()
+            self._set_selected_files(paths)
+        else:
+            event.ignore()
 
     def _start_conversion(
         self, pdf_paths, output_directory, create_epub, create_azw3, ocr=False
     ):
+        self.choose_button.setEnabled(False)
         self.convert_button.setEnabled(False)
+        self.clear_button.setEnabled(False)
         self.progress_bar.setValue(0)
-        self.error_label.clear()
+        self.result_card.setVisible(False)
+        self.result_label.clear()
         self.status_label.setText("Starting conversion…")
 
         self.worker = ConversionWorker(
@@ -370,24 +490,50 @@ class KindleConverterWindow(QMainWindow):
         successes = result["successes"]
         failures = result["failures"]
         total = len(successes) + len(failures)
+        lines = []
+        for item in result.get("results", []):
+            name = escape_html(item["name"])
+            if item.get("error") is not None:
+                lines.append(
+                    f'<span style="color:#ff7777">✗ {name} — '
+                    f"{escape_html(item['error'])}</span>"
+                )
+            else:
+                formats = ", ".join(item.get("formats", [])) or "done"
+                lines.append(
+                    f'<span style="color:{ACCENT}">✓ {name} — '
+                    f"{escape_html(formats)}</span>"
+                )
+        if not lines:
+            for name in successes:
+                lines.append(
+                    f'<span style="color:{ACCENT}">✓ {escape_html(name)}</span>'
+                )
+            for failure in failures:
+                lines.append(
+                    f'<span style="color:#ff7777">✗ '
+                    f"{escape_html(Path(failure['source']).name)} — "
+                    f"{escape_html(failure['error'])}</span>"
+                )
+        saved_line = escape_html(str(result["output_root"]))
+        lines.append(f'<span style="color:{MUTED}">Saved to: {saved_line}</span>')
+        self.result_label.setText("<br>".join(lines))
+        self.result_card.setVisible(True)
+
         ocr_pages = result.get("ocr_pages", 0)
-        ocr_line = f"\nOCR read {ocr_pages} pages." if ocr_pages else ""
         image_warnings = result.get("image_warnings", 0)
-        warning_line = f"\nImage warnings: {image_warnings}." if image_warnings else ""
-        self.status_label.setText(
-            f"Finished: {len(successes)} of {total} PDFs converted."
-            f"{ocr_line}{warning_line}\n"
-            f"Output folder: {result['output_root']}"
-        )
-        self.error_label.setText(
-            "\n".join(
-                f"{failure['source']}: {failure['error']}" for failure in failures
-            )
-        )
+        summary = f"Finished: {len(successes)} of {total} PDFs converted."
+        if ocr_pages:
+            summary += f" OCR read {ocr_pages} pages."
+        if image_warnings:
+            summary += f" Image warnings: {image_warnings}."
+        self.status_label.setText(summary)
         self.progress_bar.setValue(100)
 
     def _finish_worker(self):
-        self.convert_button.setEnabled(True)
+        self.choose_button.setEnabled(True)
+        self.clear_button.setEnabled(True)
+        self.convert_button.setEnabled(bool(self.selected_paths))
         if self.worker is not None:
             self.worker.deleteLater()
             self.worker = None
@@ -396,20 +542,28 @@ class KindleConverterWindow(QMainWindow):
 APP_STYLESHEET = f"""
 QMainWindow, QDialog {{ background: {BACKGROUND}; color: {TEXT}; }}
 QFrame#shell {{ background: {BACKGROUND}; border: 1px solid #37343d; }}
+QFrame#card {{ background: {PANEL}; border: 1px solid #2d2936; border-radius: 10px; }}
 QLabel {{ color: {TEXT}; font-size: 11pt; }}
 QLabel#dialogHeading {{ font-size: 16pt; font-weight: 700; }}
 QLabel#mutedText, QLabel#statusText {{ color: {MUTED}; }}
-QLabel#errorText {{ color: #ff7777; }}
+QLabel#cardTitle {{ color: {MUTED}; font-size: 9pt; font-weight: 600; }}
+QLabel#cardText {{ color: {TEXT}; font-size: 10pt; }}
 QLineEdit {{ background: #1b1920; color: {TEXT}; border: 1px solid #3a3542;
              border-radius: 5px; padding: 8px; }}
 QCheckBox {{ color: {TEXT}; spacing: 8px; }}
-QCheckBox::indicator {{ width: 16px; height: 16px; }}
-QProgressBar {{ background: #29252f; border: 0; border-radius: 5px; height: 10px; }}
-QProgressBar::chunk {{ background: {ACCENT}; border-radius: 5px; }}
+QCheckBox::indicator {{ width: 18px; height: 18px; border: 1px solid #5a5566;
+                        border-radius: 5px; background: #1b1920; }}
+QCheckBox::indicator:hover {{ border-color: {ACCENT}; }}
+QCheckBox::indicator:checked {{ background: {ACCENT}; border-color: {ACCENT};
+                                image: url({CHECK_ICON}); }}
+QProgressBar {{ background: #29252f; color: white; font-size: 9pt;
+                font-weight: 600; border: 0; border-radius: 8px; }}
+QProgressBar::chunk {{ background: {ACCENT}; border-radius: 8px; }}
 QPushButton {{ background: #24212a; color: {TEXT}; border: 0; border-radius: 6px;
                padding: 9px 14px; }}
 QPushButton:hover {{ background: #34303a; }}
 QPushButton:disabled {{ color: #aaa; background: #393640; }}
+QPushButton#smallButton {{ font-size: 9pt; padding: 4px 10px; }}
 QPushButton#primaryButton {{ background: {ACCENT}; color: white; font-weight: 700;
                              padding: 13px 24px; }}
 QPushButton#primaryButton:hover {{ background: #4ade80; }}
