@@ -1,3 +1,4 @@
+import zipfile
 from pathlib import Path
 
 from pdf_to_kindle.epub_writer import write_epub
@@ -63,3 +64,27 @@ def test_epub_joins_hyphenated_formatted_lines(tmp_path: Path):
     assert "anextraordinary" not in html
     assert "an extraordinary" not in html
     assert "extra<strong>ordinary word</strong>" in html
+
+
+def test_epub_uses_improved_stylesheet(tmp_path: Path):
+    structure = {
+        "cantos": [],
+        "chapters": [],
+        "content_blocks": [
+            {
+                "category": "body",
+                "text": "Hello world.",
+                "lines": ["Hello world."],
+                "page": 1,
+                "bbox": (0, 0, 100, 20),
+            }
+        ],
+    }
+    epub_path = tmp_path / "styles.epub"
+    write_epub(structure, "Title", "Author", epub_path)
+    with zipfile.ZipFile(epub_path) as zf:
+        css = zf.read("OEBPS/styles.css").decode()
+    assert "font-family: serif" in css
+    assert "text-align: justify" in css
+    assert ".stanza" in css
+    assert ".index-entry { margin: 0; text-align: left; }" in css
