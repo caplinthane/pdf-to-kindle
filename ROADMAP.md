@@ -41,6 +41,7 @@ with tests, merged into `main` with `--no-ff`.
 | `feature/repeated-headers-footers` | Mark lines repeated near the top or bottom of at least 3 pages (and 30% of pages) as page furniture, so they are removed from the book text. | `tests/test_extraction.py` |
 | `docs/readme-media` | Add app screenshot, demo clip and options dialog image to the README; add Python API example and Tesseract install steps; widen the description to all PDFs; fix checkbox text colour. | `README.md`, `assets/` |
 | `feature/relative-heading-sizes` | Classify text blocks by font size relative to the body text (2.5x chapter title, 1.75x section, 1.25x subheading) instead of fixed 35/20/16 pt limits. Blocks are classified after all pages are read, when the body size is known. | `tests/test_heuristics.py` |
+| `feature/dot-leaders-index` | Collapse dot leaders before page numbers ("Chapter 1 ...... 12" -> "Chapter 1 ... 12") in `clean_text`. Detect index entries (comma or leader dots before page numbers) and render each entry as its own `p.index-entry` paragraph instead of one joined paragraph. Index lines are not poetry. | `tests/test_text_cleanup.py`, `tests/test_epub_writer.py`, `tests/test_poetry.py` |
 | `feature/poetry-without-cantos` | New `poetry.py`: short lines (at most 45 characters) without paragraph indents make stanza markup. Works for simple chapters, outline sections and the single-section fallback, so poetry needs no canto heading. | `tests/test_poetry.py` |
 | `feature/faster-conversion` | Text extraction no longer decodes images (`get_text` flags without images); only images kept for the EPUB are decoded. PNG images without a mask pass through unchanged. Chapter-marker search keeps one best path per marker value instead of copying all paths (much less work on books with many numbered blocks). | `tests/test_extraction.py`, `tests/test_images.py`, `tests/test_heuristics.py` |
 
@@ -53,7 +54,7 @@ with tests, merged into `main` with `--no-ff`.
 - [x] Remove repeated page headers and footers by pattern (same line on many
   pages), not only by the 70 pt top margin rule
   (`feature/repeated-headers-footers`).
-- [ ] Detect dot leaders and index tables.
+- [x] Detect dot leaders and index tables (`feature/dot-leaders-index`).
 - [ ] Optional OCR cleanup list for common scan errors ("vvith" -> "with").
 
 ### Phase 2: structure

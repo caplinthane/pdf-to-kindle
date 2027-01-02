@@ -2,7 +2,12 @@
 
 import pytest
 
-from pdf_to_kindle.text_cleanup import clean_text, join_lines
+from pdf_to_kindle.text_cleanup import (
+    clean_text,
+    is_index_line,
+    is_index_table,
+    join_lines,
+)
 
 
 class TestCleanText:
@@ -26,6 +31,54 @@ class TestCleanText:
     def test_empty(self):
         assert clean_text("") == ""
         assert clean_text(None) == ""
+
+    def test_dot_leaders_before_page_numbers(self):
+        assert clean_text("Chapter 1 ........ 12") == "Chapter 1 ... 12"
+        assert clean_text("A . . . . . 5") == "A ... 5"
+        assert clean_text("Index term... 14, 15") == "Index term ... 14, 15"
+
+    def test_ellipsis_in_text_is_kept(self):
+        assert clean_text("He waited... and looked.") == "He waited... and looked."
+
+
+class TestIndexLines:
+    @pytest.mark.parametrize(
+        "line",
+        [
+            "Index entry, 12",
+            "entry, 12, 14-16",
+            "term ... 45",
+            "Another Term, 7, 9",
+        ],
+    )
+    def test_index_line(self, line):
+        assert is_index_line(line) is True
+
+    @pytest.mark.parametrize(
+        "line",
+        [
+            "The year was 1990",
+            "This is a normal sentence.",
+            "Short",
+            "",
+        ],
+    )
+    def test_not_index_line(self, line):
+        assert is_index_line(line) is False
+
+    def test_index_table_needs_three_entries(self):
+        assert is_index_table(["term, 12", "other, 15", "third, 20"]) is True
+        assert is_index_table(["term, 12", "other, 15"]) is False
+        assert (
+            is_index_table(["term, 12", "other, 15", "third, 20", "plain text line"])
+            is True
+        )
+        assert (
+            is_index_table(
+                ["term, 12", "other, 15", "plain text line", "more plain text"]
+            )
+            is False
+        )
 
 
 class TestJoinLines:

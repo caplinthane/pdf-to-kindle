@@ -10,7 +10,12 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
 from .paths import unique_output_path
 from .poetry import detect_poetry_stanzas
-from .text_cleanup import _is_line_end_dehyphenation, clean_text, join_lines
+from .text_cleanup import (
+    _is_line_end_dehyphenation,
+    clean_text,
+    is_index_table,
+    join_lines,
+)
 
 # Large single XHTML files are slow to open on e-readers. Split any section
 # that grows past this size at element boundaries.
@@ -131,10 +136,17 @@ def _render_formatted_block(block):
 def _render_block(block, image_paths):
     if block.get("category") == "image":
         return _render_image(block, image_paths)
+    lines = block.get("lines") or block.get("text", "").splitlines()
+    if is_index_table(lines):
+        # Keep one index entry per paragraph, not one joined paragraph.
+        return "\n".join(
+            f'<p class="index-entry">{_escape_xml(clean_text(line.strip()))}</p>'
+            for line in lines
+            if line.strip()
+        )
     formatted = _render_formatted_block(block)
     if formatted is not None:
         return f"<p>{formatted}</p>" if formatted else ""
-    lines = block.get("lines") or block.get("text", "").splitlines()
     text = join_lines(lines)
     return f"<p>{_escape_xml(text)}</p>" if text else ""
 
@@ -613,6 +625,7 @@ def write_epub(structure, title, creator, output_path, language="en"):
             "body { line-height: 1.45; }\n"
             "p { margin: 0 0 0.8em; }\n"
             ".stanza { margin: 0 0 1.5em; text-indent: 0; }\n"
+            ".index-entry { margin: 0; }\n"
             ".illustration { margin: 1em auto; text-align: center; }\n"
             ".illustration img { height: auto; max-width: 100%; }\n",
             compress_type=ZIP_DEFLATED,

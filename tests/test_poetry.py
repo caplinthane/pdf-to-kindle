@@ -99,6 +99,13 @@ class TestDetectPoetryStanzas:
         blocks = _poem_blocks()[:5]
         assert detect_poetry_stanzas(blocks) == []
 
+    def test_index_entries_are_not_poetry(self):
+        blocks = [
+            _line(1, 100 + index * 12, f"Index term {index}, {10 + index}")
+            for index in range(8)
+        ]
+        assert detect_poetry_stanzas(blocks) == []
+
     def test_indented_paragraphs_are_not_poetry(self):
         blocks = []
         for paragraph in range(4):
