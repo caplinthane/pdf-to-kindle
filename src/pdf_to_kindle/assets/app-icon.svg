@@ -21,6 +21,10 @@
   </g>
   <path d="M196 138h15v40l-7.5-8-7.5 8Z" fill="#22c55e"/>
   <path d="M199 143v26" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" opacity="0.35"/>
+  <g fill="none" stroke="#f5f2fa" stroke-width="4" stroke-linecap="round">
+    <path d="M96 88L54 79M96 96L50 96M98 104L56 113"/>
+    <path d="M164 88L206 79M164 96L210 96M162 104L204 113"/>
+  </g>
   <g transform="translate(0 -6)">
     <path d="M74 43Q72 33 82 37L117 57Q130 52 143 57L178 37Q188 33 186 43L184 84C188 98 184 112 174 121C162 131 148 133 130 133C112 133 98 131 86 121C76 112 72 98 76 84Z" fill="#16241a" stroke="#f5f2fa" stroke-width="6" stroke-linejoin="round"/>
     <path d="M86 52L83 74L105 64Z" fill="#22c55e"/>
