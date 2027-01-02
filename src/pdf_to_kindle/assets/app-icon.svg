@@ -1,33 +1,33 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 220" role="img" aria-labelledby="title">
   <title id="title">PDF to Kindle cat reading a book</title>
-  <rect width="260" height="220" rx="28" fill="#0c0a12"/>
+  <rect width="260" height="220" rx="28" fill="#0a120d"/>
   <ellipse cx="130" cy="201" rx="98" ry="11" fill="#000000" opacity="0.45"/>
-  <g fill="#4a2f8a" stroke="#2a1d4a" stroke-width="2" stroke-linejoin="round">
+  <g fill="#166534" stroke="#0f4426" stroke-width="2" stroke-linejoin="round">
     <path d="M28 144Q80 118 130 144V208Q80 182 28 208Z"/>
     <path d="M232 144Q180 118 130 144V208Q180 182 232 208Z"/>
   </g>
-  <g fill="#b8a8db">
+  <g fill="#9fd3ae">
     <path d="M34 146Q82 124 130 148V204Q82 182 34 204Z"/>
     <path d="M226 146Q178 124 130 148V204Q178 182 226 204Z"/>
   </g>
   <g stroke="#ffffff" stroke-width="4" stroke-linejoin="round">
     <path d="M34 142Q82 120 130 144V200Q82 178 34 200Z" fill="#ffffff"/>
-    <path d="M226 142Q178 120 130 144V200Q178 178 226 200Z" fill="#f3eefc"/>
+    <path d="M226 142Q178 120 130 144V200Q178 178 226 200Z" fill="#eef8f0"/>
   </g>
-  <path d="M130 144V202" fill="none" stroke="#8b43ff" stroke-width="6" stroke-linecap="round"/>
-  <g fill="none" stroke="#2b2145" stroke-width="4" stroke-linecap="round" opacity="0.38">
+  <path d="M130 144V202" fill="none" stroke="#22c55e" stroke-width="6" stroke-linecap="round"/>
+  <g fill="none" stroke="#1c3324" stroke-width="4" stroke-linecap="round" opacity="0.38">
     <path d="M52 158Q78 148 104 156M52 171Q78 161 100 169M52 184Q74 175 92 182"/>
     <path d="M152 156Q172 149 186 154M152 169Q172 162 186 167M152 182Q168 176 180 180"/>
   </g>
-  <path d="M196 138h15v40l-7.5-8-7.5 8Z" fill="#8b43ff"/>
+  <path d="M196 138h15v40l-7.5-8-7.5 8Z" fill="#22c55e"/>
   <path d="M199 143v26" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" opacity="0.35"/>
   <g transform="translate(0 -6)">
-    <path d="M92 112C85 107 82 100 84 92L74 43Q72 33 82 37L117 57Q130 52 143 57L178 37Q188 33 186 43L176 92C178 100 175 107 168 112C160 124 146 130 130 130C114 130 100 124 92 112Z" fill="#211939" stroke="#f5f2fa" stroke-width="6" stroke-linejoin="round"/>
-    <path d="M86 52L83 74L105 64Z" fill="#8b43ff"/>
-    <path d="M174 52L177 74L155 64Z" fill="#8b43ff"/>
+    <path d="M92 112C85 107 82 100 84 92L74 43Q72 33 82 37L117 57Q130 52 143 57L178 37Q188 33 186 43L176 92C178 100 175 107 168 112C160 124 146 130 130 130C114 130 100 124 92 112Z" fill="#16241a" stroke="#f5f2fa" stroke-width="6" stroke-linejoin="round"/>
+    <path d="M86 52L83 74L105 64Z" fill="#22c55e"/>
+    <path d="M174 52L177 74L155 64Z" fill="#22c55e"/>
     <g fill="none" stroke="#f5f2fa" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
       <path d="M99 91q9 10 18 0M143 91q9 10 18 0"/>
-      <path d="M124 103q6 7 12 0" stroke="#8b43ff"/>
+      <path d="M124 103q6 7 12 0" stroke="#22c55e"/>
     </g>
   </g>
 </svg>

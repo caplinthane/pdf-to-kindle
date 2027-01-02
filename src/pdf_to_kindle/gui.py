@@ -10,7 +10,6 @@ from PyQt6.QtGui import (
     QFont,
     QFontDatabase,
     QIcon,
-    QLinearGradient,
     QPainter,
     QPainterPath,
 )
@@ -34,7 +33,7 @@ from PyQt6.QtWidgets import (
 
 from .batch import convert_pdfs
 
-PURPLE = "#8b43ff"
+ACCENT = "#22c55e"
 BACKGROUND = "#08080b"
 PANEL = "#111116"
 TEXT = "#f5f2fa"
@@ -154,16 +153,8 @@ class BrandTitle(QWidget):
         kindle_x = to_x + widths[1] + to_kindle_gap
         kindle_path = QPainterPath()
         kindle_path.addText(kindle_x, baseline, font, words[2])
-        gradient = QLinearGradient(
-            kindle_x,
-            baseline - metrics.ascent(),
-            kindle_x + widths[2],
-            baseline - metrics.ascent(),
-        )
-        gradient.setColorAt(0, QColor("#6f2bff"))
-        gradient.setColorAt(1, QColor("#c48fff"))
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(gradient)
+        painter.setBrush(QColor(ACCENT))
         painter.drawPath(kindle_path)
         painter.end()
 
@@ -391,14 +382,14 @@ QLineEdit {{ background: #1b1920; color: {TEXT}; border: 1px solid #3a3542;
 QCheckBox {{ color: {TEXT}; spacing: 8px; }}
 QCheckBox::indicator {{ width: 16px; height: 16px; }}
 QProgressBar {{ background: #29252f; border: 0; border-radius: 5px; height: 10px; }}
-QProgressBar::chunk {{ background: {PURPLE}; border-radius: 5px; }}
+QProgressBar::chunk {{ background: {ACCENT}; border-radius: 5px; }}
 QPushButton {{ background: #24212a; color: {TEXT}; border: 0; border-radius: 6px;
                padding: 9px 14px; }}
 QPushButton:hover {{ background: #34303a; }}
 QPushButton:disabled {{ color: #aaa; background: #393640; }}
-QPushButton#primaryButton {{ background: {PURPLE}; color: white; font-weight: 700;
+QPushButton#primaryButton {{ background: {ACCENT}; color: white; font-weight: 700;
                              padding: 13px 24px; }}
-QPushButton#primaryButton:hover {{ background: #a46aff; }}
+QPushButton#primaryButton:hover {{ background: #4ade80; }}
 """
 
 
