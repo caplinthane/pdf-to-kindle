@@ -23,6 +23,8 @@ All notable changes to this project are listed in this file.
 
 ### Changed
 
+- The cat in the app icon has rounder, fuller cheeks instead of the hollow, skeletal outline.
+
 - The CLI uses `convert_pdf`, so it now shares OCR support, language metadata, per-book output folders and validation with the app.
 - The desktop code is split into the `pdf_to_kindle/gui/` package: theme, widgets, dialog, window and worker.
 - The AZW3 writer reuses the EPUB content built in the same run instead of reading and parsing the EPUB archive again.

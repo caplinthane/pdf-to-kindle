@@ -22,7 +22,7 @@
   <path d="M196 138h15v40l-7.5-8-7.5 8Z" fill="#22c55e"/>
   <path d="M199 143v26" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" opacity="0.35"/>
   <g transform="translate(0 -6)">
-    <path d="M92 112C85 107 82 100 84 92L74 43Q72 33 82 37L117 57Q130 52 143 57L178 37Q188 33 186 43L176 92C178 100 175 107 168 112C160 124 146 130 130 130C114 130 100 124 92 112Z" fill="#16241a" stroke="#f5f2fa" stroke-width="6" stroke-linejoin="round"/>
+    <path d="M74 43Q72 33 82 37L117 57Q130 52 143 57L178 37Q188 33 186 43L184 84C188 98 184 112 174 121C162 131 148 133 130 133C112 133 98 131 86 121C76 112 72 98 76 84Z" fill="#16241a" stroke="#f5f2fa" stroke-width="6" stroke-linejoin="round"/>
     <path d="M86 52L83 74L105 64Z" fill="#22c55e"/>
     <path d="M174 52L177 74L155 64Z" fill="#22c55e"/>
     <g fill="none" stroke="#f5f2fa" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
