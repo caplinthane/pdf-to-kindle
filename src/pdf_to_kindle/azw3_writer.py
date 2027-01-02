@@ -18,9 +18,9 @@ from .azw3_records import (
     _build_text_record_trailers,
     _exth_block,
     _palmdoc_compress,
-    _pdb_record,
     _split_kf8_chunks,
     _u32,
+    _write_pdb_record,
 )
 from .paths import unique_output_path
 
@@ -42,7 +42,34 @@ def _local_name(tag):
     return tag.rsplit("}", 1)[-1]
 
 
-def _parse_epub(epub_path):
+def _parse_epub_content(content):
+    """Build the AZW3 input from EPUB content already made in this process."""
+    nav_path = "OEBPS/nav.xhtml"
+    toc_root = ElementTree.fromstring(content["nav"])
+    documents = [(nav_path, toc_root)]
+    for href, xhtml in content["sections"]:
+        documents.append((href, ElementTree.fromstring(xhtml)))
+    images = [
+        (f"OEBPS/{asset_path}", image["data"], image["is_cover"], image["media_type"])
+        for asset_path, image in content["images"].items()
+    ]
+    toc_entries = _read_navigation_toc(toc_root, nav_path)
+    return (
+        content["title"],
+        content["creator"],
+        content["identifier"],
+        content["language"],
+        content["publication_date"],
+        documents,
+        content["stylesheet"],
+        images,
+        toc_entries,
+    )
+
+
+def _parse_epub(epub_path, content=None):
+    if content is not None:
+        return _parse_epub_content(content)
     try:
         archive = ZipFile(epub_path)
     except (OSError, BadZipFile) as error:
@@ -316,13 +343,15 @@ def _prepare_navigation_entries(entries, content_end):
         prepared.append(entry)
         parents.append(entry["index"])
 
-    for index, entry in enumerate(prepared):
-        end = content_end
-        for following in prepared[index + 1 :]:
-            if following["depth"] <= entry["depth"]:
-                end = following["position"]
-                break
-        entry["length"] = max(0, end - entry["position"])
+    open_entries = []
+    for entry in prepared:
+        while open_entries and prepared[open_entries[-1]]["depth"] >= entry["depth"]:
+            previous = prepared[open_entries.pop()]
+            previous["length"] = max(0, entry["position"] - previous["position"])
+        open_entries.append(entry["index"])
+    for index in open_entries:
+        entry = prepared[index]
+        entry["length"] = max(0, content_end - entry["position"])
     return prepared
 
 
@@ -632,7 +661,12 @@ def _build_records(
     ]
 
 
-def write_azw3(epub_path):
+def write_azw3(epub_path, content=None):
+    """Write an AZW3 file next to the EPUB and return its path.
+
+    ``content`` is the EPUB content dict from ``write_epub(..., collect=True)``.
+    When it is given, the EPUB archive is not read and parsed again.
+    """
     epub_path = Path(epub_path)
     if not epub_path.is_file():
         raise Azw3ExportError(f"EPUB file not found: {epub_path}")
@@ -647,7 +681,7 @@ def write_azw3(epub_path):
         stylesheet,
         images,
         toc_entries,
-    ) = _parse_epub(epub_path)
+    ) = _parse_epub(epub_path, content)
     image_resources, image_numbers, cover_index, thumbnail_index = (
         _image_resource_layout(images)
     )
@@ -675,7 +709,8 @@ def write_azw3(epub_path):
 
     output_path = default_azw3_path(epub_path)
     try:
-        output_path.write_bytes(_pdb_record(title, records))
+        with output_path.open("wb") as output:
+            _write_pdb_record(output, title, records)
     except OSError as error:
         raise Azw3ExportError(f"Could not write AZW3 output: {error}") from error
     return output_path

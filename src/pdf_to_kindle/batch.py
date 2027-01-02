@@ -2,6 +2,7 @@
 """Batch conversion of many PDFs, with several worker processes."""
 
 import multiprocessing
+import shutil
 from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
 from pathlib import Path
 
@@ -37,19 +38,39 @@ def _convert_book(job):
         return {
             "source": str(pdf_path),
             "name": name,
+            "output_directory": str(output_directory),
             "error": None,
             "cancelled": True,
         }
     except Exception as error:
-        return {"source": str(pdf_path), "name": name, "error": str(error)}
+        return {
+            "source": str(pdf_path),
+            "name": name,
+            "output_directory": str(output_directory),
+            "error": str(error),
+        }
     return {
         "source": str(pdf_path),
         "name": name,
+        "output_directory": str(output_directory),
         "error": None,
         "formats": list(info.get("paths", {})),
         "ocr_pages": info.get("ocr_pages", 0),
         "image_warnings": len(info.get("image_warnings", [])),
     }
+
+
+def _remove_unfinished_outputs(jobs, summary):
+    """Remove output folders of books that did not finish because of a cancel."""
+    if not summary["cancelled"]:
+        return
+    finished = {item.get("output_directory") for item in summary["results"]}
+    for job in jobs:
+        directory = Path(job[1])
+        if str(directory) in finished:
+            continue
+        if directory.exists():
+            shutil.rmtree(directory, ignore_errors=True)
 
 
 def convert_pdfs(
@@ -136,6 +157,7 @@ def convert_pdfs(
                 summary["cancelled"] = True
                 break
             report(result)
+        _remove_unfinished_outputs(jobs, summary)
         return summary
 
     context = multiprocessing.get_context("spawn")
@@ -181,4 +203,5 @@ def convert_pdfs(
         executor.shutdown(wait=True, cancel_futures=True)
         if manager is not None:
             manager.shutdown()
+    _remove_unfinished_outputs(jobs, summary)
     return summary

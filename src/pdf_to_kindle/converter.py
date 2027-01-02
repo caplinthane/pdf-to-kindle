@@ -121,21 +121,31 @@ def convert_pdf(
 
     generated_paths = {}
     epub_path = None
+    epub_content = None
     if create_epub:
         epub_path = unique_output_path(output_directory, output_stem, ".epub")
         report(78, "Creating EPUB…")
-        write_epub(structure, title, creator, epub_path, language=language)
+        epub_path, epub_content = write_epub(
+            structure, title, creator, epub_path, language=language, collect=True
+        )
         generated_paths["EPUB"] = epub_path
 
     if create_azw3:
         report(88, "Creating AZW3…")
         if epub_path is not None:
-            azw3_path = write_azw3(epub_path)
+            azw3_path = write_azw3(epub_path, content=epub_content)
         else:
             with TemporaryDirectory() as temporary_directory:
                 temporary_epub = Path(temporary_directory) / f"{output_stem}.epub"
-                write_epub(structure, title, creator, temporary_epub, language=language)
-                temporary_azw3 = write_azw3(temporary_epub)
+                temporary_epub, epub_content = write_epub(
+                    structure,
+                    title,
+                    creator,
+                    temporary_epub,
+                    language=language,
+                    collect=True,
+                )
+                temporary_azw3 = write_azw3(temporary_epub, content=epub_content)
                 validation = validate_azw3(temporary_azw3)
                 if not validation.valid:
                     raise ValueError(
