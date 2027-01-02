@@ -41,6 +41,7 @@ with tests, merged into `main` with `--no-ff`.
 | `feature/repeated-headers-footers` | Mark lines repeated near the top or bottom of at least 3 pages (and 30% of pages) as page furniture, so they are removed from the book text. | `tests/test_extraction.py` |
 | `docs/readme-media` | Add app screenshot, demo clip and options dialog image to the README; add Python API example and Tesseract install steps; widen the description to all PDFs; fix checkbox text colour. | `README.md`, `assets/` |
 | `feature/relative-heading-sizes` | Classify text blocks by font size relative to the body text (2.5x chapter title, 1.75x section, 1.25x subheading) instead of fixed 35/20/16 pt limits. Blocks are classified after all pages are read, when the body size is known. | `tests/test_heuristics.py` |
+| `feature/parallel-batch` | New `batch.py`: `convert_pdfs` converts a list of PDFs in worker processes (`spawn` start method) and reports results as each book ends. The GUI conversion worker uses it. | `tests/test_batch.py` |
 | `feature/front-matter-section` | Generic books (no outline, chapters or cantos) keep leading title and copyright blocks in a "Front matter" section before "Content". | `tests/test_outline.py` |
 | `feature/ocr-cleanup` | New `ocr_cleanup.py`: a small whole-word correction list for common OCR errors ("vvith" -> "with", "tbe" -> "the"). It changes only text that comes from OCR pages. | `tests/test_ocr_cleanup.py` |
 | `feature/dot-leaders-index` | Collapse dot leaders before page numbers ("Chapter 1 ...... 12" -> "Chapter 1 ... 12") in `clean_text`. Detect index entries (comma or leader dots before page numbers) and render each entry as its own `p.index-entry` paragraph instead of one joined paragraph. Index lines are not poetry. | `tests/test_text_cleanup.py`, `tests/test_epub_writer.py`, `tests/test_poetry.py` |
@@ -117,7 +118,8 @@ with tests, merged into `main` with `--no-ff`.
 - [x] Add module-level tests for `heuristics.py` layout functions
   (`reconstruct_visual_lines`, `segment_stanzas`).
 - [x] Add tests for `azw3_validation.py` error paths.
-- [ ] Parallel batch conversion in the GUI (worker processes).
+- [x] Parallel batch conversion in the GUI (worker processes)
+  (`feature/parallel-batch`).
 
 ## Test coverage plan
 

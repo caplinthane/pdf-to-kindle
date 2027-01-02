@@ -23,7 +23,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from .converter import convert_pdf, create_book_output_directory
+from .batch import convert_pdfs
 
 PURPLE = "#8b43ff"
 BACKGROUND = "#08080b"
@@ -46,46 +46,19 @@ class ConversionWorker(QThread):
 
     def run(self):
         total = len(self.pdf_paths)
-        reserved_names = set()
-        summary = {
-            "successes": [],
-            "failures": [],
-            "output_root": self.output_root,
-            "ocr_pages": 0,
-            "image_warnings": 0,
-        }
 
-        for index, pdf_path in enumerate(self.pdf_paths):
-            label = f"{index + 1}/{total}: {pdf_path.name}"
-            self.progress.emit(round(index * 100 / total), f"Preparing {label}…")
+        def report(done, count, name):
+            percent = round(done * 100 / count) if count else 100
+            self.progress.emit(percent, f"{done}/{count}: {name}")
 
-            def report_progress(percent, message, index=index, label=label):
-                self.progress.emit(
-                    round((index * 100 + percent) / total),
-                    f"{label} — {message}",
-                )
-
-            try:
-                book_output = create_book_output_directory(
-                    pdf_path, self.output_root, reserved_names
-                )
-                info = convert_pdf(
-                    pdf_path,
-                    book_output,
-                    create_epub=self.create_epub,
-                    create_azw3=self.create_azw3,
-                    progress_callback=report_progress,
-                    ocr=self.ocr,
-                )
-            except Exception as error:
-                summary["failures"].append(
-                    {"source": str(pdf_path), "error": str(error)}
-                )
-            else:
-                summary["successes"].append(pdf_path.name)
-                summary["ocr_pages"] += info.get("ocr_pages", 0)
-                summary["image_warnings"] += len(info.get("image_warnings", []))
-
+        summary = convert_pdfs(
+            self.pdf_paths,
+            self.output_root,
+            create_epub=self.create_epub,
+            create_azw3=self.create_azw3,
+            ocr=self.ocr,
+            progress_callback=report,
+        )
         success_count = len(summary["successes"])
         self.progress.emit(100, f"Finished {success_count} of {total} PDFs.")
         self.completed.emit(summary)
