@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pymupdf
 
-from .heuristics import classify_block
+from .heuristics import classify_block, weighted_body_font_size
 from .images import prepare_image
 from .ocr import ocr_page_data, page_needs_ocr
 from .text_cleanup import clean_text
@@ -284,8 +284,7 @@ def extract_pdf(filename, progress_callback=None, ocr=False, stats=None):
     for page_index in range(page_count):
         page = document[page_index]
         page_rect = page.rect
-        page_height = page_rect.height
-        page_heights[page_index + 1] = page_height
+        page_heights[page_index + 1] = page_rect.height
         if progress_callback is None:
             print(
                 f"\rExtracting PDF: page {page_index + 1}/{page_count}",
@@ -371,37 +370,6 @@ def extract_pdf(filename, progress_callback=None, ocr=False, stats=None):
 
             largest_size = max(block_font_sizes)
 
-            category = classify_block(" ".join(block_lines), largest_size, block_fonts)
-
-            # get block position on the page
-            x0, y0, x1, y1 = block["bbox"]
-
-            # removes page furniture before structural analysis
-            # OCR can confuse digits with similar looking letters
-            # so this allows common substitutions when identifying page numbers
-            if category == "body":
-                page_number_text = re.sub(r"\s+", "", block_text)
-
-                is_page_number_candidate = bool(
-                    re.fullmatch(
-                        # OCR can render zero as a degree symbol in page numbers.
-                        r"[0-9Il|!uOoSsZz.°º]{1,5}",
-                        page_number_text,
-                        re.IGNORECASE,
-                    )
-                )
-
-                if (
-                    is_page_number_candidate
-                    and y0 > page_height - 80
-                    and largest_size <= 16
-                ):
-                    category = "page_number"
-
-                # running headers near the top of the page are not book content
-                elif y1 < 70:
-                    category = "running_header"
-
             block_data = {
                 "page": page_index + 1,
                 "text": block_text,
@@ -410,7 +378,8 @@ def extract_pdf(filename, progress_callback=None, ocr=False, stats=None):
                 # later be reconstructed in the original order
                 "line_details": line_details,
                 "font_size": largest_size,
-                "category": category,
+                # set after all pages are read, when the body size is known
+                "category": None,
                 "fonts": sorted(block_fonts),
                 "bbox": block["bbox"],
                 "spans": block_spans,
@@ -429,6 +398,50 @@ def extract_pdf(filename, progress_callback=None, ocr=False, stats=None):
             )
         )
 
+    _classify_text_blocks(extracted_blocks, page_heights)
     mark_repeated_page_furniture(extracted_blocks, page_heights)
     extraction_time = time.perf_counter() - extraction_start
     return document, extracted_blocks, extraction_time
+
+
+def _classify_text_blocks(blocks, page_heights):
+    """Classify text blocks by font size relative to the body text size."""
+    body_font_size = weighted_body_font_size(
+        [block for block in blocks if block.get("category") is None]
+    )
+    for block in blocks:
+        if block.get("category") is not None:
+            continue
+        block_text = block["text"]
+        largest_size = block["font_size"]
+        category = classify_block(
+            " ".join(block["lines"]), largest_size, block["fonts"], body_font_size
+        )
+
+        # get block position on the page
+        x0, y0, x1, y1 = block["bbox"]
+        page_height = page_heights.get(block["page"], 0)
+
+        # removes page furniture before structural analysis
+        # OCR can confuse digits with similar looking letters
+        # so this allows common substitutions when identifying page numbers
+        if category == "body":
+            page_number_text = re.sub(r"\s+", "", block_text)
+
+            is_page_number_candidate = bool(
+                re.fullmatch(
+                    # OCR can render zero as a degree symbol in page numbers.
+                    r"[0-9Il|!uOoSsZz.°º]{1,5}",
+                    page_number_text,
+                    re.IGNORECASE,
+                )
+            )
+
+            if is_page_number_candidate and y0 > page_height - 80:
+                category = "page_number"
+
+            # running headers near the top of the page are not book content
+            elif y1 < 70:
+                category = "running_header"
+
+        block["category"] = category

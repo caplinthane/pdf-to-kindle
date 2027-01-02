@@ -8,30 +8,53 @@ from pdf_to_kindle.heuristics import (
     is_valid_roman_numeral,
     normalise_canto_numeral,
     roman_numeral_to_int,
+    weighted_body_font_size,
 )
 
 
 class TestClassifyBlock:
     def test_chapter_label(self):
-        assert classify_block("CHAPTER 1", 12, []) == "chapter_label"
+        assert classify_block("CHAPTER 1", 12, [], 11) == "chapter_label"
 
     def test_figure_caption(self):
-        assert classify_block("Figure 1.1", 10, []) == "figure_caption"
+        assert classify_block("Figure 1.1", 10, [], 11) == "figure_caption"
 
     def test_code_block(self):
-        assert classify_block("def foo():", 10, ["Courier Mono"]) == "code_block"
+        assert classify_block("def foo():", 10, ["Courier Mono"], 11) == "code_block"
 
     def test_large_font_chapter_title(self):
-        assert classify_block("The Title", 36, ["Times"]) == "chapter_title"
+        assert classify_block("The Title", 36, ["Times"], 11) == "chapter_title"
 
     def test_section_heading(self):
-        assert classify_block("Section", 22, ["Times"]) == "section_heading"
+        assert classify_block("Section", 22, ["Times"], 11) == "section_heading"
 
     def test_subheading(self):
-        assert classify_block("Subsection", 17, ["Times"]) == "subheading"
+        assert classify_block("Subsection", 17, ["Times"], 11) == "subheading"
 
     def test_body(self):
-        assert classify_block("Normal text.", 11, ["Times"]) == "body"
+        assert classify_block("Normal text.", 11, ["Times"], 11) == "body"
+
+    def test_sizes_are_relative_to_body_text(self):
+        # With 16 pt body text, 22 pt is only a little larger: a subheading.
+        assert classify_block("Section", 22, ["Times"], 16) == "subheading"
+        assert classify_block("Section", 30, ["Times"], 16) == "section_heading"
+        assert classify_block("The Title", 42, ["Times"], 16) == "chapter_title"
+        # With 8 pt body text, 22 pt is already a chapter title.
+        assert classify_block("The Title", 22, ["Times"], 8) == "chapter_title"
+        assert classify_block("Normal text.", 12, ["Times"], 16) == "body"
+
+
+class TestWeightedBodyFontSize:
+    def test_picks_size_with_most_text(self):
+        blocks = [
+            {"text": "Title", "font_size": 30},
+            {"text": "Body text " * 50, "font_size": 11},
+            {"text": "", "font_size": 0},
+        ]
+        assert weighted_body_font_size(blocks) == 11
+
+    def test_empty_blocks(self):
+        assert weighted_body_font_size([]) == 0.0
 
 
 class TestRomanNumerals:
