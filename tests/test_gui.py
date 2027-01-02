@@ -6,8 +6,8 @@ from pathlib import Path
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
-from PyQt6.QtCore import QMimeData, QUrl
-from PyQt6.QtWidgets import QApplication, QDialog
+from PyQt6.QtCore import QMimeData, QSettings, QUrl
+from PyQt6.QtWidgets import QApplication, QDialog, QLabel
 
 from pdf_to_kindle import gui
 from pdf_to_kindle.gui import dialog as dialog_module
@@ -31,6 +31,18 @@ def window(app):
     app.processEvents()
 
 
+def _file_row_names(window):
+    names = []
+    for index in range(window.files_box.count()):
+        widget = window.files_box.itemAt(index).widget()
+        if widget is None:
+            continue
+        label = widget.findChild(QLabel)
+        if label is not None:
+            names.append(label.text())
+    return names
+
+
 def test_selected_files_and_clear(window, tmp_path):
     first = tmp_path / "one.pdf"
     second = tmp_path / "two.pdf"
@@ -40,7 +52,7 @@ def test_selected_files_and_clear(window, tmp_path):
     window._set_selected_files([first, second, first])
     assert [path.name for path in window.selected_paths] == ["one.pdf", "two.pdf"]
     assert window.files_card.isVisible()
-    assert "one.pdf" in window.files_label.text()
+    assert _file_row_names(window) == ["one.pdf", "two.pdf"]
     assert window.convert_button.isEnabled()
     assert window.worker is None
 
@@ -49,6 +61,24 @@ def test_selected_files_and_clear(window, tmp_path):
     assert not window.files_card.isVisible()
     assert not window.convert_button.isEnabled()
     assert "Choose or drop PDFs" in window.status_label.text()
+
+
+def test_remove_one_file(window, tmp_path):
+    first = tmp_path / "one.pdf"
+    second = tmp_path / "two.pdf"
+    first.write_bytes(b"%PDF")
+    second.write_bytes(b"%PDF")
+    window._set_selected_files([first, second])
+
+    window._remove_selected_file(second)
+    assert [path.name for path in window.selected_paths] == ["one.pdf"]
+    assert _file_row_names(window) == ["one.pdf"]
+    assert window.convert_button.isEnabled()
+
+    window._remove_selected_file(first)
+    assert window.selected_paths == []
+    assert not window.files_card.isVisible()
+    assert not window.convert_button.isEnabled()
 
 
 def test_drag_accepts_only_pdf_files(window, tmp_path):
@@ -147,6 +177,42 @@ def test_cancel_button_switches_mode(window):
     assert window.convert_button.text() == "CONVERT   ↓"
     assert window.choose_button.isEnabled()
     assert window.convert_button.isEnabled()
+
+
+def test_dialog_saves_and_restores_settings(app, tmp_path):
+    settings = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
+    dialog = gui.ConversionOptionsDialog(["one.pdf"], None, settings)
+    dialog.output_directory.setText(str(tmp_path / "books"))
+    dialog.azw3_checkbox.setChecked(False)
+    dialog.ocr_checkbox.setChecked(True)
+    dialog._start()
+    assert dialog.result() == QDialog.DialogCode.Accepted
+    dialog.close()
+
+    second = gui.ConversionOptionsDialog(["one.pdf"], None, settings)
+    assert second.output_directory.text() == str(tmp_path / "books")
+    assert second.epub_checkbox.isChecked()
+    assert not second.azw3_checkbox.isChecked()
+    assert second.ocr_checkbox.isChecked()
+    second.close()
+
+
+def test_window_saves_geometry(app, tmp_path):
+    settings = QSettings(str(tmp_path / "window.ini"), QSettings.Format.IniFormat)
+    first = gui.KindleConverterWindow(settings)
+    first.resize(700, 620)
+    first.show()
+    app.processEvents()
+    first.close()
+    app.processEvents()
+    assert settings.value("window/geometry") is not None
+
+    second = gui.KindleConverterWindow(settings)
+    second.show()
+    app.processEvents()
+    assert second.size().width() == 700
+    assert second.size().height() == 620
+    second.close()
 
 
 def test_dialog_options_and_validation(app, tmp_path, monkeypatch):

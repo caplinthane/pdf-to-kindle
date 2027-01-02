@@ -120,3 +120,22 @@ class TestJoinLines:
     def test_empty(self):
         assert join_lines([]) == ""
         assert join_lines([""]) == ""
+
+
+def test_dot_leader_check_is_fast_on_long_dot_runs():
+    import time
+
+    from pdf_to_kindle.text_cleanup import clean_text
+
+    text = "a" + " ." * 4000 + "x"
+    start = time.perf_counter()
+    result = clean_text(text)
+    assert time.perf_counter() - start < 1.0
+    assert result == text
+
+
+def test_dot_leaders_are_replaced():
+    from pdf_to_kindle.text_cleanup import clean_text
+
+    assert clean_text("Chapter One ....... 12") == "Chapter One ... 12"
+    assert clean_text("Index  . . . . 4") == "Index ... 4"

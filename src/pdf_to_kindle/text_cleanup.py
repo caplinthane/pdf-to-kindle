@@ -20,7 +20,26 @@ _SOFT_HYPHEN = "\u00ad"
 _REPLACEMENT_CHARACTER = "\ufffd"
 
 
-_DOT_LEADER = re.compile(r"(?:\s*\.\s*){3,}(?=\s*\d)")
+_DOT_RUN = re.compile(r"\.(?:[ \t]*\.){2,}")
+
+
+def _replace_dot_leaders(text):
+    """Turn dot leaders before a page number into an ellipsis, in linear time."""
+    parts = []
+    position = 0
+    for match in _DOT_RUN.finditer(text):
+        start = match.start()
+        while start > position and text[start - 1] in " \t":
+            start -= 1
+        end = match.end()
+        while end < len(text) and text[end] in " \t":
+            end += 1
+        if end < len(text) and text[end].isdigit():
+            parts.append(text[position:start])
+            parts.append(" ... ")
+            position = end
+    parts.append(text[position:])
+    return "".join(parts)
 
 
 def clean_text(text):
@@ -33,7 +52,7 @@ def clean_text(text):
     text = text.replace(_REPLACEMENT_CHARACTER, " ")
     text = _CONTROL_CHARACTERS.sub("", text)
     text = text.replace("\u00a0", " ")
-    text = _DOT_LEADER.sub(" ... ", text)
+    text = _replace_dot_leaders(text)
     return _MULTIPLE_SPACES.sub(" ", text)
 
 
