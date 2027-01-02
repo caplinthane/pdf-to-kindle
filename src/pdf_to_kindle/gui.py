@@ -4,8 +4,17 @@
 import sys
 from pathlib import Path
 
-from PyQt6.QtCore import Qt, QThread, pyqtSignal
-from PyQt6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen
+from PyQt6.QtCore import QRectF, Qt, QThread, pyqtSignal
+from PyQt6.QtGui import (
+    QColor,
+    QFont,
+    QFontDatabase,
+    QIcon,
+    QLinearGradient,
+    QPainter,
+    QPainterPath,
+)
+from PyQt6.QtSvg import QSvgRenderer
 from PyQt6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -30,6 +39,22 @@ BACKGROUND = "#08080b"
 PANEL = "#111116"
 TEXT = "#f5f2fa"
 MUTED = "#a6a1b0"
+HEADING_FONT = "Space Grotesk"
+BODY_FONT = "Inter"
+ASSETS_DIR = Path(__file__).resolve().parent / "assets"
+FONT_DIR = ASSETS_DIR / "fonts"
+
+
+def load_fonts():
+    """Load the bundled app fonts and return the family names."""
+    families = set()
+    if not FONT_DIR.is_dir():
+        return families
+    for path in sorted(FONT_DIR.glob("*.ttf")):
+        font_id = QFontDatabase.addApplicationFont(str(path))
+        if font_id != -1:
+            families.update(QFontDatabase.applicationFontFamilies(font_id))
+    return families
 
 
 class ConversionWorker(QThread):
@@ -69,40 +94,27 @@ class CatLogo(QWidget):
         super().__init__(parent)
         self.setMinimumSize(260, 220)
         self.setFixedHeight(300)
+        icon_path = ASSETS_DIR / "app-icon.svg"
+        self.renderer = QSvgRenderer(str(icon_path)) if icon_path.is_file() else None
 
     def paintEvent(self, event):
         del event
+        if self.renderer is None or not self.renderer.isValid():
+            return
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         scale = min(self.width() / 260, self.height() / 220)
-        painter.translate(
-            (self.width() - 260 * scale) / 2,
-            (self.height() - 220 * scale) / 2,
+        width = 260 * scale
+        height = 220 * scale
+        self.renderer.render(
+            painter,
+            QRectF(
+                (self.width() - width) / 2,
+                (self.height() - height) / 2,
+                width,
+                height,
+            ),
         )
-        painter.scale(scale, scale)
-        pen = QPen(QColor(TEXT), 5)
-        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
-        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
-        painter.setPen(pen)
-
-        face = QPainterPath()
-        face.moveTo(48, 92)
-        face.lineTo(31, 35)
-        face.lineTo(88, 60)
-        face.quadTo(130, 36, 172, 60)
-        face.lineTo(229, 35)
-        face.lineTo(212, 92)
-        face.cubicTo(226, 144, 189, 183, 130, 185)
-        face.cubicTo(71, 183, 34, 144, 48, 92)
-        painter.drawPath(face)
-
-        painter.drawLine(82, 112, 103, 112)
-        painter.drawLine(157, 112, 178, 112)
-        nose = QPainterPath()
-        nose.moveTo(122, 133)
-        nose.lineTo(130, 139)
-        nose.lineTo(138, 133)
-        painter.drawPath(nose)
         painter.end()
 
 
@@ -116,7 +128,7 @@ class BrandTitle(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
 
-        font = QFont("Sans Serif")
+        font = QFont(HEADING_FONT)
         font.setPointSize(64)
         font.setWeight(QFont.Weight.Medium)
         words = ("PDF", "TO", "KINDLE")
@@ -393,6 +405,11 @@ QPushButton#primaryButton:hover {{ background: #a46aff; }}
 def main():
     app = QApplication.instance() or QApplication(sys.argv)
     app.setApplicationName("PDF to Kindle")
+    load_fonts()
+    app.setFont(QFont(BODY_FONT, 11))
+    icon_path = ASSETS_DIR / "app-icon.svg"
+    if icon_path.is_file():
+        app.setWindowIcon(QIcon(str(icon_path)))
     window = KindleConverterWindow()
     window.show()
     return app.exec()
