@@ -507,14 +507,33 @@ def _section_document(title, body, language="en"):
     return _xhtml_document(title, body, language=language)
 
 
-EPUB_STYLESHEET = (
-    "body { line-height: 1.45; }\n"
-    "p { margin: 0 0 0.8em; }\n"
-    ".stanza { margin: 0 0 1.5em; text-indent: 0; }\n"
-    ".index-entry { margin: 0; }\n"
-    ".illustration { margin: 1em auto; text-align: center; }\n"
-    ".illustration img { height: auto; max-width: 100%; }\n"
-)
+EPUB_STYLESHEET = """body {
+  font-family: serif;
+  line-height: 1.5;
+  margin: 0;
+  padding: 0.5em 0.8em;
+}
+h1 { font-size: 1.6em; margin: 1.2em 0 0.6em; text-align: center; }
+h2 { font-size: 1.3em; margin: 1em 0 0.5em; }
+h3 { font-size: 1.15em; margin: 0.8em 0 0.4em; }
+p { margin: 0 0 0.7em; text-align: justify; }
+.stanza {
+  margin: 0 0 1.4em;
+  text-indent: 0;
+  text-align: left;
+  line-height: 1.4;
+}
+.index-entry { margin: 0; text-align: left; }
+.illustration {
+  margin: 1.2em auto;
+  text-align: center;
+  page-break-inside: avoid;
+}
+.illustration img {
+  height: auto;
+  max-width: 100%;
+}
+"""
 
 
 def _package_document(
