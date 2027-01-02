@@ -17,6 +17,7 @@ from .chapter_headings import (
 __all__ = [
     "classify_block",
     "detect_canto_headings",
+    "weighted_body_font_size",
     "detect_fiction_chapter_headings",
     "detect_typographic_headings",
     "is_valid_roman_numeral",
@@ -27,7 +28,7 @@ __all__ = [
 ]
 
 
-def classify_block(text, font_size, fonts):
+def classify_block(text, font_size, fonts, body_font_size=11.0):
     # check explicit labels/font families before font-sizes
     # these are more reliable than just font size on its own
     if text.startswith("CHAPTER "):
@@ -39,18 +40,45 @@ def classify_block(text, font_size, fonts):
     if fonts and all("Mono" in font for font in fonts):
         return "code_block"
 
-    # provides a fallback for headings without explicit labels
-    if font_size >= 35:
+    # provides a fallback for headings without explicit labels.
+    # compare with the body text size, not with fixed point sizes,
+    # because books use different body sizes.
+    base = body_font_size if body_font_size and body_font_size > 0 else 11.0
+    if font_size >= base * 2.5:
         return "chapter_title"
 
-    if font_size >= 20:
+    if font_size >= base * 1.75:
         return "section_heading"
 
-    if font_size >= 16:
+    if font_size >= base * 1.25:
         return "subheading"
 
     # anything smaller (paragraph text e.g)
     return "body"
+
+
+def weighted_body_font_size(blocks):
+    """Return the font size with the most text, in characters.
+
+    Blocks can be unclassified. Image blocks have no text and are skipped.
+    """
+    weights = {}
+    for block in blocks:
+        text = block.get("text") or ""
+        size = block.get("font_size") or 0
+        if not text or size <= 0:
+            continue
+        key = round(size, 1)
+        weights[key] = weights.get(key, 0) + len(text)
+    if not weights:
+        return 0.0
+    total = sum(weights.values())
+    running = 0
+    for size in sorted(weights):
+        running += weights[size]
+        if running >= total / 2:
+            return size
+    return max(weights)
 
 
 def _merge_drop_cap(fragment_block, following_block, fragment_detail):
