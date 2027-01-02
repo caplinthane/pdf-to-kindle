@@ -91,8 +91,8 @@ class ConversionWorker(QThread):
 class CatLogo(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setMinimumSize(260, 220)
-        self.setFixedHeight(300)
+        self.setMinimumSize(180, 150)
+        self.setFixedHeight(200)
         icon_path = ASSETS_DIR / "app-icon.svg"
         self.renderer = QSvgRenderer(str(icon_path)) if icon_path.is_file() else None
 
@@ -120,7 +120,7 @@ class CatLogo(QWidget):
 class BrandTitle(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setFixedHeight(110)
+        self.setFixedHeight(84)
 
     def paintEvent(self, event):
         del event
@@ -128,7 +128,7 @@ class BrandTitle(QWidget):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
 
         font = QFont(HEADING_FONT)
-        font.setPointSize(64)
+        font.setPointSize(46)
         font.setWeight(QFont.Weight.DemiBold)
         words = ("PDF", "TO", "KINDLE")
         available_width = max(1, self.width() - 32)
