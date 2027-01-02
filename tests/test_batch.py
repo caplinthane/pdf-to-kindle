@@ -32,6 +32,14 @@ class TestConvertPdfs:
         assert sorted(summary["successes"]) == ["one.pdf", "two.pdf"]
         assert summary["failures"] == []
         assert summary["output_root"] == str(tmp_path / "out")
+        assert sorted(item["name"] for item in summary["results"]) == [
+            "one.pdf",
+            "two.pdf",
+        ]
+        assert all(
+            item["formats"] == ["EPUB"] and item["error"] is None
+            for item in summary["results"]
+        )
         assert sorted(done for done, _, _ in progress) == [1, 2]
         assert all(total == 2 for _, total, _ in progress)
         folders = list((tmp_path / "out").iterdir())
