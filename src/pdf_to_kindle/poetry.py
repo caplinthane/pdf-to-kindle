@@ -4,11 +4,9 @@
 from .heuristics import reconstruct_visual_lines, segment_stanzas
 from .text_cleanup import is_index_line
 
-# A poem has many short lines. Prose lines are longer and fill the text column.
 MIN_POEM_LINES = 6
 SHORT_LINE_CHARS = 45
 SHORT_LINE_RATIO = 0.8
-# A first line that starts this far right of the other lines is an indent.
 INDENT_POINTS = 8
 
 

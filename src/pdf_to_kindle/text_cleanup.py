@@ -20,8 +20,6 @@ _SOFT_HYPHEN = "\u00ad"
 _REPLACEMENT_CHARACTER = "\ufffd"
 
 
-# Dot leaders in contents and index lines: "Chapter 1 ....... 12".
-# Three or more dots (also spaced dots) directly before a number become " ... ".
 _DOT_LEADER = re.compile(r"(?:\s*\.\s*){3,}(?=\s*\d)")
 
 
@@ -39,10 +37,7 @@ def clean_text(text):
     return _MULTIPLE_SPACES.sub(" ", text)
 
 
-# An index line ends with one or more page references: "term, 12, 14-16".
 _PAGE_NUMBER = r"\d{1,3}(?:\s*[-\u2013]\s*\d{1,3})?"
-# The page reference needs a comma or leader dots before it, so that
-# ordinary text that ends with a small number is not an index entry.
 _INDEX_PAGE_REFERENCE = re.compile(r"(?:\s*(?:,\s*|\.\.\.\s*)" + _PAGE_NUMBER + r")+$")
 
 

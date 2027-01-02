@@ -139,7 +139,6 @@ def _render_block(block, image_paths):
         return _render_image(block, image_paths)
     lines = block.get("lines") or block.get("text", "").splitlines()
     if is_index_table(lines):
-        # Keep one index entry per paragraph, not one joined paragraph.
         return "\n".join(
             f'<p class="index-entry">{_escape_xml(clean_text(line.strip()))}</p>'
             for line in lines
