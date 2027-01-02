@@ -5,7 +5,7 @@
   <p>
     <a href="https://github.com/caplinthane/pdf-to-kindle/actions/workflows/ci.yml"><img src="https://github.com/caplinthane/pdf-to-kindle/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
     <img src="https://img.shields.io/badge/license-AGPL--3.0-4493f8" alt="License: AGPL-3.0">
-    <img src="https://img.shields.io/badge/python-3.10%2B-a371f7" alt="Python 3.10 or newer">
+    <img src="https://img.shields.io/badge/python-3.11%2B-a371f7" alt="Python 3.11 or newer">
     <img src="https://img.shields.io/badge/platform-Linux%20%7C%20Windows-f0883e" alt="Linux and Windows">
     <img src="https://img.shields.io/badge/formats-EPUB%20%7C%20AZW3-22c55e" alt="EPUB and AZW3">
   </p>
@@ -24,7 +24,7 @@
 
 ## Install
 
-Requires Python 3.10 or newer.
+Requires Python 3.11 or newer.
 
 ### Linux
 
@@ -40,6 +40,17 @@ python -m pip install -e .
 py -3 -m venv .venv
 .venv\Scripts\Activate.ps1
 python -m pip install -e .
+```
+
+### Packaged app (no Python needed)
+
+Download the latest `pdf-to-kindle-linux-x64.zip` or `pdf-to-kindle-windows-x64.zip` from the [Releases page](https://github.com/caplinthane/pdf-to-kindle/releases). Extract the zip and run `pdf-to-kindle` inside the folder. On Linux, install `libegl1`, `libgl1` and `libxkbcommon0` if the app does not start. OCR still needs Tesseract.
+
+Build the package yourself with:
+
+```bash
+python -m pip install pyinstaller
+pyinstaller --noconfirm pdf-to-kindle.spec
 ```
 
 ### Tesseract for OCR (optional)

@@ -7,7 +7,7 @@ name = "pdf-to-kindle"
 version = "0.1.0"
 description = "Convert fiction and poetry PDFs into EPUB and AZW3 books."
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = { file = "LICENSE" }
 dependencies = [
     "PyMuPDF>=2.3",
@@ -28,6 +28,7 @@ where = ["src"]
 [tool.setuptools.package-data]
 pdf_to_kindle = [
     "assets/*.svg",
+    "assets/*.ico",
     "assets/fonts/*.ttf",
     "assets/fonts/*.txt",
 ]
