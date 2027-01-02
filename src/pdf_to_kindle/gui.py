@@ -39,8 +39,8 @@ BACKGROUND = "#08080b"
 PANEL = "#111116"
 TEXT = "#f5f2fa"
 MUTED = "#a6a1b0"
-HEADING_FONT = "Space Grotesk"
-BODY_FONT = "Inter"
+HEADING_FONT = "Lexend"
+BODY_FONT = "Lexend"
 ASSETS_DIR = Path(__file__).resolve().parent / "assets"
 FONT_DIR = ASSETS_DIR / "fonts"
 
@@ -130,7 +130,7 @@ class BrandTitle(QWidget):
 
         font = QFont(HEADING_FONT)
         font.setPointSize(64)
-        font.setWeight(QFont.Weight.Medium)
+        font.setWeight(QFont.Weight.DemiBold)
         words = ("PDF", "TO", "KINDLE")
         available_width = max(1, self.width() - 32)
         while True:

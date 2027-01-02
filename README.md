@@ -171,7 +171,7 @@ Section 13 of the license applies to network use. If you run a modified version 
 
 Dependencies have separate license terms. PyMuPDF is available under AGPLv3 or a commercial license; PyQt is available under GPLv3 or a commercial license. Review and include applicable third-party notices when distributing a packaged app.
 
-The app bundles the Space Grotesk and Inter fonts under the SIL Open Font License 1.1. The license texts are in `src/pdf_to_kindle/assets/fonts/`.
+The app bundles the Lexend font under the SIL Open Font License 1.1. The license text is in `src/pdf_to_kindle/assets/fonts/`.
 
 ## Security
 

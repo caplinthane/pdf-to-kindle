@@ -2,23 +2,27 @@
   <title id="title">PDF to Kindle cat reading a book</title>
   <defs>
     <linearGradient id="purple" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#6f2bff"/>
-      <stop offset="1" stop-color="#c48fff"/>
+      <stop offset="0" stop-color="#7d3dff"/>
+      <stop offset="1" stop-color="#c99bff"/>
+    </linearGradient>
+    <linearGradient id="background" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#17112a"/>
+      <stop offset="1" stop-color="#08080b"/>
     </linearGradient>
   </defs>
-  <rect width="260" height="220" rx="24" fill="#08080b"/>
-  <g fill="none" stroke="#f5f2fa" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M84 104 72 46l42 26q16-8 32 0l42-26-12 58c4 22-16 36-40 38-24-2-44-16-40-38Z"/>
-    <path d="M104 104q8 9 16 0M140 104q8 9 16 0"/>
-    <path d="M122 118q8 6 16 0" stroke="url(#purple)"/>
+  <rect width="260" height="220" rx="28" fill="url(#background)"/>
+  <g fill="none" stroke="#f5f2fa" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M78 108 66 43q-1-7 6-4l41 20q17-6 34 0l41-20q7-3 6 4l-12 65c-2 20-22 34-48 36-26-2-46-16-48-36Z"/>
+    <path d="M97 97q10 11 20 0M143 97q10 11 20 0"/>
+    <path d="M125 113q5 7 10 0" stroke="url(#purple)"/>
   </g>
-  <g fill="#f5f2fa">
-    <path d="M66 146q36-20 64-6v54q-28-14-64 6Z"/>
-    <path d="M194 146q-36-20-64-6v54q28-14 64 6Z"/>
+  <g fill="#f5f2fa" stroke="#f5f2fa" stroke-width="6" stroke-linejoin="round">
+    <path d="M52 142q40-20 78-4v56q-38-16-78 4Z"/>
+    <path d="M208 142q-40-20-78-4v56q38-16 78 4Z"/>
   </g>
-  <path d="M130 140v54" fill="none" stroke="url(#purple)" stroke-width="5" stroke-linecap="round"/>
-  <g fill="none" stroke="#08080b" stroke-width="3" stroke-linecap="round" opacity="0.45">
-    <path d="M80 162q26-11 44-3M80 176q26-11 44-3M136 159q20-8 44 3M136 173q20-8 44 3"/>
+  <path d="M130 138v56" fill="none" stroke="url(#purple)" stroke-width="6" stroke-linecap="round"/>
+  <g fill="none" stroke="#08080b" stroke-width="4" stroke-linecap="round" opacity="0.4">
+    <path d="M72 158q22-10 40-4M72 175q22-10 40-4M146 154q12-6 24-3M146 171q12-6 24-3"/>
   </g>
-  <path d="M168 142h12v30l-6-6-6 6Z" fill="url(#purple)"/>
+  <path d="M176 137h15v33l-7.5-7-7.5 7Z" fill="url(#purple)"/>
 </svg>
