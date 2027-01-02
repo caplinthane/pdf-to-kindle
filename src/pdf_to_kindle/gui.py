@@ -9,6 +9,7 @@ from PyQt6.QtGui import (
     QColor,
     QFont,
     QFontDatabase,
+    QFontMetricsF,
     QIcon,
     QPainter,
     QPainterPath,
@@ -40,6 +41,7 @@ TEXT = "#f5f2fa"
 MUTED = "#a6a1b0"
 HEADING_FONT = "Lexend"
 BODY_FONT = "Lexend"
+SUBTITLE = "EPUB and AZW3 converter"
 ASSETS_DIR = Path(__file__).resolve().parent / "assets"
 FONT_DIR = ASSETS_DIR / "fonts"
 
@@ -120,42 +122,63 @@ class CatLogo(QWidget):
 class BrandTitle(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setFixedHeight(84)
+        self.setFixedHeight(96)
 
     def paintEvent(self, event):
         del event
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
 
-        font = QFont(HEADING_FONT)
-        font.setPointSize(46)
-        font.setWeight(QFont.Weight.DemiBold)
-        words = ("PDF", "TO", "KINDLE")
+        size = 48
         available_width = max(1, self.width() - 32)
         while True:
-            painter.setFont(font)
-            metrics = painter.fontMetrics()
-            widths = [metrics.horizontalAdvance(word) for word in words]
-            pdf_to_gap = max(12, round(font.pointSize() * 0.22))
-            to_kindle_gap = max(10, round(font.pointSize() * 0.30))
-            title_width = sum(widths) + pdf_to_gap + to_kindle_gap
-            if title_width <= available_width or font.pointSize() <= 24:
+            font = QFont(HEADING_FONT)
+            font.setPixelSize(size)
+            font.setWeight(QFont.Weight.DemiBold)
+            small_font = QFont(HEADING_FONT)
+            small_font.setPixelSize(max(10, round(size * 0.7)))
+            small_font.setWeight(QFont.Weight.Medium)
+            main_metrics = QFontMetricsF(font)
+            small_metrics = QFontMetricsF(small_font)
+            first_gap = round(size * 0.22)
+            second_gap = round(size * 0.26)
+            widths = (
+                main_metrics.horizontalAdvance("PDF"),
+                small_metrics.horizontalAdvance("to"),
+                main_metrics.horizontalAdvance("Kindle"),
+            )
+            title_width = sum(widths) + first_gap + second_gap
+            if title_width <= available_width or size <= 24:
                 break
-            font.setPointSize(font.pointSize() - 1)
+            size -= 2
 
         start_x = (self.width() - title_width) / 2
-        baseline = round((self.height() - metrics.height()) / 2 + metrics.ascent())
-
+        baseline = round(self.height() * 0.6)
+        painter.setFont(font)
         painter.setPen(QColor(TEXT))
-        painter.drawText(round(start_x), baseline, words[0])
-        to_x = start_x + widths[0] + pdf_to_gap
-        painter.drawText(round(to_x), baseline, words[1])
-        kindle_x = to_x + widths[1] + to_kindle_gap
+        painter.drawText(round(start_x), baseline, "PDF")
+        to_x = start_x + widths[0] + first_gap
+        painter.setFont(small_font)
+        painter.setPen(QColor(MUTED))
+        painter.drawText(round(to_x), baseline, "to")
+        kindle_x = to_x + widths[1] + second_gap
         kindle_path = QPainterPath()
-        kindle_path.addText(kindle_x, baseline, font, words[2])
+        kindle_path.addText(kindle_x, baseline, font, "Kindle")
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QColor(ACCENT))
         painter.drawPath(kindle_path)
+
+        subtitle_font = QFont(BODY_FONT)
+        subtitle_font.setPixelSize(13)
+        subtitle_font.setWeight(QFont.Weight.Medium)
+        painter.setFont(subtitle_font)
+        painter.setPen(QColor(ACCENT))
+        subtitle_metrics = QFontMetricsF(subtitle_font)
+        painter.drawText(
+            round((self.width() - subtitle_metrics.horizontalAdvance(SUBTITLE)) / 2),
+            baseline + round(size * 0.5),
+            SUBTITLE,
+        )
         painter.end()
 
 
