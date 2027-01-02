@@ -16,6 +16,7 @@ from PyQt6.QtWidgets import (
     QProgressBar,
     QPushButton,
     QVBoxLayout,
+    QWidget,
 )
 
 from .dialog import ConversionOptionsDialog
@@ -25,8 +26,9 @@ from .worker import ConversionWorker
 
 
 class KindleConverterWindow(QMainWindow):
-    def __init__(self):
+    def __init__(self, settings=None):
         super().__init__()
+        self.settings = settings
         self.worker = None
         self.selected_paths = []
         self.last_output_root = None
@@ -37,6 +39,10 @@ class KindleConverterWindow(QMainWindow):
         self.resize(760, 700)
         self.setMinimumSize(620, 560)
         self.setAcceptDrops(True)
+        if settings is not None:
+            saved_geometry = settings.value("window/geometry")
+            if saved_geometry:
+                self.restoreGeometry(saved_geometry)
 
         shell = QFrame()
         shell.setObjectName("shell")
@@ -72,11 +78,10 @@ class KindleConverterWindow(QMainWindow):
         self.clear_button.clicked.connect(self._clear_selection)
         files_header.addWidget(self.clear_button)
         files_layout.addLayout(files_header)
-        self.files_label = QLabel("")
-        self.files_label.setObjectName("cardText")
-        self.files_label.setWordWrap(True)
-        self.files_label.setAccessibleName("Selected PDFs")
-        files_layout.addWidget(self.files_label)
+        self.files_box = QVBoxLayout()
+        self.files_box.setContentsMargins(0, 0, 0, 0)
+        self.files_box.setSpacing(2)
+        files_layout.addLayout(self.files_box)
         self.files_card.setVisible(False)
         shell_layout.addWidget(self.files_card)
 
@@ -152,8 +157,7 @@ class KindleConverterWindow(QMainWindow):
         shell_layout.addLayout(buttons)
 
         self.setTabOrder(self.choose_button, self.convert_button)
-        self.setTabOrder(self.convert_button, self.files_label)
-        self.setTabOrder(self.files_label, self.clear_button)
+        self.setTabOrder(self.convert_button, self.clear_button)
         self.setTabOrder(self.clear_button, self.open_output_button)
 
         self._refresh_status()
@@ -183,11 +187,49 @@ class KindleConverterWindow(QMainWindow):
     def _show_selected_files(self):
         count = len(self.selected_paths)
         self.files_card.setVisible(count > 0)
-        names = [path.name for path in self.selected_paths[:6]]
+        while self.files_box.count():
+            item = self.files_box.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.deleteLater()
+        for path in self.selected_paths[:6]:
+            self.files_box.addWidget(self._file_row(path))
         if count > 6:
-            names.append(f"…and {count - 6} more")
-        self.files_label.setText("\n".join(names))
+            more_label = QLabel(f"…and {count - 6} more")
+            more_label.setObjectName("cardText")
+            self.files_box.addWidget(more_label)
         self.convert_button.setEnabled(count > 0 and self.worker is None)
+
+    def _file_row(self, path):
+        row = QWidget()
+        row_layout = QHBoxLayout(row)
+        row_layout.setContentsMargins(0, 0, 0, 0)
+        row_layout.setSpacing(6)
+        name_label = QLabel(path.name)
+        name_label.setObjectName("cardText")
+        name_label.setToolTip(str(path))
+        row_layout.addWidget(name_label, 1)
+        remove_button = QPushButton("✕")
+        remove_button.setObjectName("smallButton")
+        remove_button.setFixedSize(26, 22)
+        remove_button.setAccessibleName(f"Remove {path.name}")
+        remove_button.setToolTip("Remove this PDF from the list.")
+        remove_button.clicked.connect(
+            lambda checked=False, target=path: self._remove_selected_file(target)
+        )
+        row_layout.addWidget(remove_button)
+        return row
+
+    def _remove_selected_file(self, path):
+        if self.worker is not None:
+            return
+        target = Path(path)
+        self.selected_paths = [item for item in self.selected_paths if item != target]
+        if not self.selected_paths:
+            self.result_card.setVisible(False)
+            self.open_output_button.setEnabled(False)
+        self._show_selected_files()
+        self._refresh_status()
 
     def _clear_selection(self):
         if self.worker is not None:
@@ -212,7 +254,7 @@ class KindleConverterWindow(QMainWindow):
     def _start_from_selection(self):
         if not self.selected_paths or self.worker is not None:
             return
-        dialog = ConversionOptionsDialog(self.selected_paths, self)
+        dialog = ConversionOptionsDialog(self.selected_paths, self, self.settings)
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
 
@@ -270,6 +312,8 @@ class KindleConverterWindow(QMainWindow):
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder)))
 
     def closeEvent(self, event):
+        if self.settings is not None:
+            self.settings.setValue("window/geometry", self.saveGeometry())
         if self.worker is not None:
             self._close_after_cancel = True
             self._cancel_conversion()

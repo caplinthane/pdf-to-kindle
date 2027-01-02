@@ -11,6 +11,16 @@ All notable changes to this project are listed in this file.
 - `tools/benchmark.py` measures conversion time on sample PDFs.
 - `CHANGELOG.md` for release notes.
 
+### Added
+
+- Saved settings: the app remembers the output folder, format choices, OCR choice and window size.
+- A small remove button next to each selected PDF.
+- PyInstaller spec, app icon and a release workflow that builds Linux and Windows zips and attaches them to a GitHub release.
+
+### Fixed
+
+- A severe slowdown in text cleanup: the dot-leader pattern could hang for minutes on long runs of dots and spaces. It now uses a linear scan.
+
 ### Changed
 
 - The CLI uses `convert_pdf`, so it now shares OCR support, language metadata, per-book output folders and validation with the app.
@@ -20,7 +30,8 @@ All notable changes to this project are listed in this file.
 - Both the text-record check and the table-of-contents length pass are now linear or streaming, so large books use less memory.
 - Library code logs image and OCR warnings with `logging` instead of printing them.
 - Cancelled or skipped books no longer leave empty output folders behind.
-- CI runs Python 3.10, 3.13 and 3.14 on Linux, plus Python 3.13 on Windows.
+- Python 3.11 is now the minimum version, because Pillow 13 and PyMuPDF 2.3 need it.
+- CI runs Python 3.11, 3.13 and 3.14 on Linux, plus Python 3.13 on Windows.
 - README rewritten with badges and shorter feature text; old merged branches removed.
 
 ## 0.1.0

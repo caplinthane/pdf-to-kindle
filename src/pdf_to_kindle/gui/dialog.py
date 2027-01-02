@@ -19,9 +19,10 @@ from .theme import APP_STYLESHEET
 
 
 class ConversionOptionsDialog(QDialog):
-    def __init__(self, pdf_paths, parent=None):
+    def __init__(self, pdf_paths, parent=None, settings=None):
         super().__init__(parent)
         self.pdf_paths = [Path(path) for path in pdf_paths]
+        self.settings = settings
         self.setWindowTitle("Conversion options")
         self.setAccessibleName("Conversion options")
         self.setModal(True)
@@ -100,6 +101,18 @@ class ConversionOptionsDialog(QDialog):
         self.setTabOrder(self.ocr_checkbox, cancel_button)
         self.setTabOrder(cancel_button, start_button)
 
+        if settings is not None:
+            saved_directory = settings.value("output_directory", "", type=str)
+            if saved_directory:
+                self.output_directory.setText(saved_directory)
+            self.epub_checkbox.setChecked(
+                settings.value("formats/epub", True, type=bool)
+            )
+            self.azw3_checkbox.setChecked(
+                settings.value("formats/azw3", True, type=bool)
+            )
+            self.ocr_checkbox.setChecked(settings.value("ocr", False, type=bool))
+
         self.setStyleSheet(APP_STYLESHEET)
 
     def _choose_directory(self):
@@ -124,7 +137,16 @@ class ConversionOptionsDialog(QDialog):
                 "Select EPUB, AZW3, or both.",
             )
             return
+        self._save_settings()
         self.accept()
+
+    def _save_settings(self):
+        if self.settings is None:
+            return
+        self.settings.setValue("output_directory", self.output_directory.text().strip())
+        self.settings.setValue("formats/epub", self.epub_checkbox.isChecked())
+        self.settings.setValue("formats/azw3", self.azw3_checkbox.isChecked())
+        self.settings.setValue("ocr", self.ocr_checkbox.isChecked())
 
     def options(self):
         return (
