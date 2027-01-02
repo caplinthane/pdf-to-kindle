@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 220" role="img" aria-labelledby="title">
   <title id="title">PDF to Kindle cat reading a book</title>
-  <rect width="260" height="220" rx="28" fill="#0a120d"/>
+  <rect width="260" height="220" rx="28" fill="#08080b"/>
   <ellipse cx="130" cy="201" rx="98" ry="11" fill="#000000" opacity="0.45"/>
   <g fill="#166534" stroke="#0f4426" stroke-width="2" stroke-linejoin="round">
     <path d="M28 144Q80 118 130 144V208Q80 182 28 208Z"/>
