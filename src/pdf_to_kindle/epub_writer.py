@@ -9,6 +9,7 @@ from uuid import uuid4
 from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
 from .paths import unique_output_path
+from .poetry import detect_poetry_stanzas
 from .text_cleanup import _is_line_end_dehyphenation, clean_text, join_lines
 
 # Large single XHTML files are slow to open on e-readers. Split any section
@@ -142,6 +143,89 @@ def _render_blocks(blocks, image_paths):
     return "\n".join(_render_block(block, image_paths) for block in blocks)
 
 
+def _render_stanza_body(stanzas, blocks, image_paths):
+    """Render stanzas, with images and other non-body blocks in page order."""
+    body = []
+    ordered_items = []
+    for stanza_index, stanza in enumerate(stanzas):
+        for row in stanza["rows"]:
+            ordered_items.append(
+                (
+                    row["page"],
+                    row["bbox"][1],
+                    row["bbox"][0],
+                    "row",
+                    stanza_index,
+                    row,
+                )
+            )
+    for block in blocks:
+        category = block.get("category")
+        if category == "body":
+            continue
+        kind = "image" if category == "image" else "block"
+        ordered_items.append(
+            (
+                block.get("page", 0),
+                block.get("bbox", (0, 0, 0, 0))[1],
+                block.get("bbox", (0, 0, 0, 0))[0],
+                kind,
+                None,
+                block,
+            )
+        )
+    ordered_items.sort(key=lambda item: item[:3])
+
+    current_stanza_index = None
+    current_stanza_rows = []
+
+    def append_stanza():
+        if current_stanza_rows:
+            body.append(
+                '<p class="stanza">' + "<br />".join(current_stanza_rows) + "</p>"
+            )
+
+    for _, _, _, item_type, stanza_index, item in ordered_items:
+        if item_type in {"image", "block"}:
+            append_stanza()
+            current_stanza_rows = []
+            current_stanza_index = None
+            if item_type == "image":
+                rendered = _render_image(item, image_paths)
+            else:
+                rendered = _render_block(item, image_paths)
+            if rendered:
+                body.append(rendered)
+            continue
+
+        if current_stanza_rows and stanza_index != current_stanza_index:
+            append_stanza()
+            current_stanza_rows = []
+
+        current_stanza_index = stanza_index
+        row_text = join_lines([line["text"] for line in item["lines"]])
+        if row_text:
+            if current_stanza_rows and _is_line_end_dehyphenation(
+                current_stanza_rows[-1], row_text
+            ):
+                current_stanza_rows[-1] = current_stanza_rows[-1][:-1] + _escape_xml(
+                    row_text
+                )
+            else:
+                current_stanza_rows.append(_escape_xml(row_text))
+
+    append_stanza()
+    return body
+
+
+def _render_section_blocks(blocks, image_paths):
+    """Render a block list with stanza markup when it looks like a poem."""
+    stanzas = detect_poetry_stanzas(blocks)
+    if stanzas:
+        return "\n".join(_render_stanza_body(stanzas, blocks, image_paths))
+    return _render_blocks(blocks, image_paths)
+
+
 def _render_canto(canto, image_paths):
     heading_text = canto.get("heading", {}).get("text", "").strip()
     if not heading_text:
@@ -151,67 +235,7 @@ def _render_canto(canto, image_paths):
     stanzas = canto.get("stanzas", [])
 
     if stanzas:
-        ordered_items = []
-        for stanza_index, stanza in enumerate(stanzas):
-            for row in stanza["rows"]:
-                ordered_items.append(
-                    (
-                        row["page"],
-                        row["bbox"][1],
-                        row["bbox"][0],
-                        "row",
-                        stanza_index,
-                        row,
-                    )
-                )
-        for block in canto.get("blocks", []):
-            if block.get("category") == "image":
-                ordered_items.append(
-                    (
-                        block["page"],
-                        block["bbox"][1],
-                        block["bbox"][0],
-                        "image",
-                        None,
-                        block,
-                    )
-                )
-        ordered_items.sort(key=lambda item: item[:3])
-
-        current_stanza_index = None
-        current_stanza_rows = []
-
-        def append_stanza():
-            if current_stanza_rows:
-                body.append(
-                    '<p class="stanza">' + "<br />".join(current_stanza_rows) + "</p>"
-                )
-
-        for _, _, _, item_type, stanza_index, item in ordered_items:
-            if item_type == "image":
-                append_stanza()
-                current_stanza_rows = []
-                current_stanza_index = None
-                body.append(_render_image(item, image_paths))
-                continue
-
-            if current_stanza_rows and stanza_index != current_stanza_index:
-                append_stanza()
-                current_stanza_rows = []
-
-            current_stanza_index = stanza_index
-            row_text = join_lines([line["text"] for line in item["lines"]])
-            if row_text:
-                if current_stanza_rows and _is_line_end_dehyphenation(
-                    current_stanza_rows[-1], row_text
-                ):
-                    current_stanza_rows[-1] = current_stanza_rows[-1][
-                        :-1
-                    ] + _escape_xml(row_text)
-                else:
-                    current_stanza_rows.append(_escape_xml(row_text))
-
-        append_stanza()
+        body.extend(_render_stanza_body(stanzas, canto.get("blocks", []), image_paths))
     else:
         body.append(_render_blocks(canto.get("blocks", []), image_paths))
 
@@ -226,7 +250,14 @@ def _render_chapter(chapter, index, image_paths):
     if title:
         body.append(f"<h2>{_escape_xml(title)}</h2>")
 
-    body.append(_render_blocks(chapter.get("intro_blocks", []), image_paths))
+    if chapter.get("stanzas"):
+        body.extend(
+            _render_stanza_body(
+                chapter["stanzas"], chapter.get("intro_blocks", []), image_paths
+            )
+        )
+    else:
+        body.append(_render_blocks(chapter.get("intro_blocks", []), image_paths))
     for section in chapter.get("sections", []):
         entries = []
         heading_block = section.get("heading")
@@ -301,14 +332,14 @@ def _render_outline_sections(structure, image_paths):
     sections = []
     for entry, blocks in grouped:
         if entry is None:
-            body = _render_blocks(blocks, image_paths)
+            body = _render_section_blocks(blocks, image_paths)
             if body:
                 sections.append(["Front matter", [body], True])
 
     current = None
     seen_top = False
     for entry in sorted(outline_sections, key=lambda item: item["page"]):
-        body = _render_blocks(blocks_by_entry.get(id(entry), []), image_paths)
+        body = _render_section_blocks(blocks_by_entry.get(id(entry), []), image_paths)
         level = entry.get("level", 1)
         title = entry["title"]
         if not seen_top or level <= base_level:
@@ -376,7 +407,7 @@ def _book_sections(structure, image_paths):
 
     content_blocks = structure.get("content_blocks", [])
     return (
-        [("Content", _render_blocks(content_blocks, image_paths))]
+        [("Content", _render_section_blocks(content_blocks, image_paths))]
         if content_blocks
         else []
     )
