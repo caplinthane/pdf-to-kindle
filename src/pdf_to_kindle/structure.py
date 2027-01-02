@@ -12,6 +12,7 @@ from .heuristics import (
     segment_stanzas,
 )
 from .outline import get_outline_sections
+from .poetry import detect_poetry_stanzas
 
 
 def analyze_structure(extracted_blocks, document):
@@ -101,6 +102,12 @@ def analyze_structure(extracted_blocks, document):
                 current_section["blocks"].append(block)
             else:
                 chapter["intro_blocks"].append(block)
+
+    # A simple chapter with short lines and no section headings can be a poem.
+    for chapter in chapters:
+        chapter["stanzas"] = []
+        if not chapter["sections"]:
+            chapter["stanzas"] = detect_poetry_stanzas(chapter["intro_blocks"])
 
     heading_blocks = {
         id(candidate["block"]): candidate for candidate in canto_candidates
