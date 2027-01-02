@@ -134,6 +134,28 @@ class TestStanzaHyphenation:
         assert "first line<br />second line" in section
 
 
+class TestIndexRendering:
+    def test_index_block_keeps_one_entry_per_paragraph(self, tmp_path):
+        structure = {
+            "content_blocks": [
+                {
+                    "page": 1,
+                    "text": "Alpha, 12\nBeta, 15\nGamma, 20",
+                    "lines": ["Alpha, 12", "Beta, 15", "Gamma, 20"],
+                    "category": "body",
+                }
+            ],
+            "outline_sections": [],
+            "chapters": [],
+            "cantos": [],
+        }
+        _, files = _read_epub(tmp_path, structure)
+        section = files["OEBPS/section-001.xhtml"].decode()
+        assert '<p class="index-entry">Alpha, 12</p>' in section
+        assert '<p class="index-entry">Beta, 15</p>' in section
+        assert "Alpha, 12 Beta, 15" not in section
+
+
 class TestSplitSections:
     def test_small_section_is_unchanged(self):
         sections = [("One", "<h1>One</h1>\n<p>short</p>")]

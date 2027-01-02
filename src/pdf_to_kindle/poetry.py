@@ -2,6 +2,7 @@
 """Detect poems by layout: short lines without paragraph indents."""
 
 from .heuristics import reconstruct_visual_lines, segment_stanzas
+from .text_cleanup import is_index_line
 
 # A poem has many short lines. Prose lines are longer and fill the text column.
 MIN_POEM_LINES = 6
@@ -34,7 +35,9 @@ def detect_poetry_stanzas(blocks):
     text_blocks = [
         block
         for block in blocks
-        if block.get("category") == "body" and _block_lines(block)
+        if block.get("category") == "body"
+        and _block_lines(block)
+        and not all(is_index_line(line) for line in _block_lines(block))
     ]
     lines = [line for block in text_blocks for line in _block_lines(block)]
     if len(lines) < MIN_POEM_LINES:
