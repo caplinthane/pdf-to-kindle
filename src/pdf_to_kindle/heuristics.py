@@ -40,9 +40,7 @@ def classify_block(text, font_size, fonts, body_font_size=11.0):
     if fonts and all("Mono" in font for font in fonts):
         return "code_block"
 
-    # provides a fallback for headings without explicit labels.
-    # compare with the body text size, not with fixed point sizes,
-    # because books use different body sizes.
+    # provides a fallback for headings without explicit labels
     base = body_font_size if body_font_size and body_font_size > 0 else 11.0
     if font_size >= base * 2.5:
         return "chapter_title"
