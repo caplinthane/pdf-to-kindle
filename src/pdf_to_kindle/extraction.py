@@ -380,7 +380,6 @@ def extract_pdf(filename, progress_callback=None, ocr=False, stats=None):
                 # later be reconstructed in the original order
                 "line_details": line_details,
                 "font_size": largest_size,
-                # set after all pages are read, when the body size is known
                 "category": None,
                 "fonts": sorted(block_fonts),
                 "bbox": block["bbox"],

@@ -14,7 +14,6 @@ from .heuristics import (
 from .outline import get_outline_sections
 from .poetry import detect_poetry_stanzas
 
-# A line this long shows that the main body text has started.
 FRONT_MATTER_LINE_CHARS = 70
 
 
@@ -125,7 +124,6 @@ def analyze_structure(extracted_blocks, document):
             else:
                 chapter["intro_blocks"].append(block)
 
-    # A simple chapter with short lines and no section headings can be a poem.
     for chapter in chapters:
         chapter["stanzas"] = []
         if not chapter["sections"]:

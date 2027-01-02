@@ -55,7 +55,6 @@ def _poem_blocks(page=1):
         "before the night is done.",
     ]
     blocks = [_line(page, 100 + index * 12, text) for index, text in enumerate(lines)]
-    # A larger gap starts a second stanza.
     blocks.extend(
         _line(page, 220 + index * 12, f"second part line {index}") for index in range(4)
     )

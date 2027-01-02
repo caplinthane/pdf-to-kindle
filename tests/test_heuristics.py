@@ -35,11 +35,9 @@ class TestClassifyBlock:
         assert classify_block("Normal text.", 11, ["Times"], 11) == "body"
 
     def test_sizes_are_relative_to_body_text(self):
-        # With 16 pt body text, 22 pt is only a little larger: a subheading.
         assert classify_block("Section", 22, ["Times"], 16) == "subheading"
         assert classify_block("Section", 30, ["Times"], 16) == "section_heading"
         assert classify_block("The Title", 42, ["Times"], 16) == "chapter_title"
-        # With 8 pt body text, 22 pt is already a chapter title.
         assert classify_block("The Title", 22, ["Times"], 8) == "chapter_title"
         assert classify_block("Normal text.", 12, ["Times"], 16) == "body"
 
