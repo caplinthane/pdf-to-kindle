@@ -10,6 +10,7 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
 from .paths import unique_output_path
 from .poetry import detect_poetry_stanzas
+from .structure import split_front_matter
 from .text_cleanup import (
     _is_line_end_dehyphenation,
     clean_text,
@@ -418,11 +419,18 @@ def _book_sections(structure, image_paths):
         return sections
 
     content_blocks = structure.get("content_blocks", [])
-    return (
-        [("Content", _render_section_blocks(content_blocks, image_paths))]
-        if content_blocks
-        else []
-    )
+    if not content_blocks:
+        return []
+    front_matter, main_blocks = split_front_matter(content_blocks)
+    sections = []
+    if front_matter:
+        front_body = _render_section_blocks(front_matter, image_paths)
+        if front_body:
+            sections.append(("Front matter", front_body))
+    content_body = _render_section_blocks(main_blocks, image_paths)
+    if content_body:
+        sections.append(("Content", content_body))
+    return sections
 
 
 def _split_body(body, max_bytes=MAX_SECTION_BYTES):

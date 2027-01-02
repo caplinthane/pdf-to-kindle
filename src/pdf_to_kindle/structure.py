@@ -14,6 +14,28 @@ from .heuristics import (
 from .outline import get_outline_sections
 from .poetry import detect_poetry_stanzas
 
+# A line this long shows that the main body text has started.
+FRONT_MATTER_LINE_CHARS = 70
+
+
+def _has_long_line(block):
+    lines = block.get("lines") or block.get("text", "").splitlines()
+    return any(len(" ".join(line.split())) >= FRONT_MATTER_LINE_CHARS for line in lines)
+
+
+def split_front_matter(blocks):
+    """Split leading title and copyright blocks from the main text.
+
+    The main text starts at the first body block with a long line. Books
+    without such a line (for example poems) keep all blocks as main text.
+    """
+    for index, block in enumerate(blocks):
+        if block.get("category") == "body" and _has_long_line(block):
+            if index == 0:
+                return [], blocks
+            return blocks[:index], blocks[index:]
+    return [], blocks
+
 
 def analyze_structure(extracted_blocks, document):
     excluded_categories = {
