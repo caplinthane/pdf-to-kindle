@@ -20,6 +20,11 @@ _SOFT_HYPHEN = "\u00ad"
 _REPLACEMENT_CHARACTER = "\ufffd"
 
 
+# Dot leaders in contents and index lines: "Chapter 1 ....... 12".
+# Three or more dots (also spaced dots) directly before a number become " ... ".
+_DOT_LEADER = re.compile(r"(?:\s*\.\s*){3,}(?=\s*\d)")
+
+
 def clean_text(text):
     """Return text without ligature glyphs, soft hyphens, and bad characters."""
     if not text:
@@ -30,7 +35,38 @@ def clean_text(text):
     text = text.replace(_REPLACEMENT_CHARACTER, " ")
     text = _CONTROL_CHARACTERS.sub("", text)
     text = text.replace("\u00a0", " ")
+    text = _DOT_LEADER.sub(" ... ", text)
     return _MULTIPLE_SPACES.sub(" ", text)
+
+
+# An index line ends with one or more page references: "term, 12, 14-16".
+_PAGE_NUMBER = r"\d{1,3}(?:\s*[-\u2013]\s*\d{1,3})?"
+# The page reference needs a comma or leader dots before it, so that
+# ordinary text that ends with a small number is not an index entry.
+_INDEX_PAGE_REFERENCE = re.compile(r"(?:\s*(?:,\s*|\.\.\.\s*)" + _PAGE_NUMBER + r")+$")
+
+
+def is_index_line(text):
+    """Return True when a line looks like an index entry with page numbers."""
+    line = (text or "").strip().rstrip(".")
+    if len(line) < 3 or len(line) > 100:
+        return False
+    if not any(character.isalpha() for character in line):
+        return False
+    match = _INDEX_PAGE_REFERENCE.search(line)
+    if not match:
+        return False
+    entry = line[: match.start()].strip()
+    return len(entry) >= 2 and entry[-1].isalnum()
+
+
+def is_index_table(lines):
+    """Return True when most lines of a block are index entries."""
+    texts = [line.strip() for line in lines if line and line.strip()]
+    if len(texts) < 3:
+        return False
+    matched = sum(is_index_line(text) for text in texts)
+    return matched >= 3 and matched / len(texts) >= 0.6
 
 
 # Words after a hyphen that show a suspended compound, like
