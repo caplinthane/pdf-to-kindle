@@ -112,6 +112,7 @@ class TestConvertPdfs:
         assert summary["cancelled"] is True
         assert summary["successes"] == []
         assert summary["results"] == []
+        assert not (tmp_path / "out" / "one").exists()
 
     def test_cancel_skips_pending_books(self, tmp_path):
         first = _make_pdf(tmp_path / "one.pdf")
@@ -134,3 +135,5 @@ class TestConvertPdfs:
         assert summary["cancelled"] is True
         assert summary["successes"] == ["one.pdf"]
         assert summary["total"] == 2
+        assert (tmp_path / "out" / "one" / "one.epub").is_file()
+        assert not (tmp_path / "out" / "two").exists()

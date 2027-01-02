@@ -8,141 +8,17 @@ from statistics import median
 from PIL import Image
 
 from pdf_to_kindle.cantos import detect_canto_headings
+from pdf_to_kindle.diagnostics import (
+    analyse_horizontal_layout,
+    build_page_layout,
+    group_visual_rows,
+)
 from pdf_to_kindle.extraction import extract_pdf
 from pdf_to_kindle.heuristics import (
     classify_block,
     reconstruct_visual_lines,
     segment_stanzas,
 )
-
-def group_visual_rows(page_blocks, vertical_tolerance=3.0):
-    # groups extracted text fragments into visually aligned rows
-
-    page_lines = []
-
-    for block in page_blocks:
-
-        for line in block["line_details"]:
-
-            x0, y0, x1, y1 = line["bbox"]
-
-            page_lines.append(
-                {
-                    "text": line["text"],
-                    "bbox": line["bbox"],
-                    "x0": x0,
-                    "y0": y0,
-                    "y1": y1,
-                    "y_center": (y0 + y1) / 2,
-                }
-            )
-
-    # Sort fragments by vertical position.
-    page_lines.sort(key=lambda line: line["y_center"])
-
-    visual_rows = []
-
-    for line in page_lines:
-
-        if not visual_rows:
-            visual_rows.append([line])
-            continue
-
-        current_row = visual_rows[-1]
-
-        row_center = sum(item["y_center"] for item in current_row) / len(current_row)
-
-        # pdf extraction can split one visual row into separate fragments
-        # this groups nearby fragments so their original horizontal arrangement
-        # can be reconstructed
-        if abs(line["y_center"] - row_center) <= vertical_tolerance:
-            current_row.append(line)
-        else:
-            visual_rows.append([line])
-
-    # Sort fragments within each row from left to right.
-    for row in visual_rows:
-        row.sort(key=lambda line: line["x0"])
-
-    return visual_rows
-
-
-def build_page_layout(page_blocks):
-    # builds a structured representation of a page's visual layout
-
-    visual_rows = group_visual_rows(page_blocks)
-
-    page_layout = {
-        "page": page_blocks[0]["page"] if page_blocks else None,
-        "rows": [],
-    }
-
-    for row in visual_rows:
-
-        x0 = min(fragment["bbox"][0] for fragment in row)
-        y0 = min(fragment["bbox"][1] for fragment in row)
-        x1 = max(fragment["bbox"][2] for fragment in row)
-        y1 = max(fragment["bbox"][3] for fragment in row)
-
-        row_center = sum(fragment["y_center"] for fragment in row) / len(row)
-
-        page_layout["rows"].append(
-            {
-                "x0": x0,
-                "y_center": row_center,
-                "bbox": (x0, y0, x1, y1),
-                "fragments": row,
-            }
-        )
-
-    return page_layout
-
-
-def analyse_horizontal_layout(page_blocks, page_width):
-    # examines how text fragments are distributed horizontally
-    # across a physical page
-
-    rows = build_page_layout(page_blocks)["rows"]
-
-    occupied_zones = set()
-    multi_zone_rows = 0
-    widest_row = 0
-    total_fragments = 0
-
-    for row in rows:
-        row_zones = set()
-
-        for fragment in row["fragments"]:
-            x0, y0, x1, y1 = fragment["bbox"]
-
-            # divide the page into three horizontal regions
-            centre_x = (x0 + x1) / 2
-
-            if centre_x < page_width / 3:
-                zone = "left"
-            elif centre_x < page_width * 2 / 3:
-                zone = "middle"
-            else:
-                zone = "right"
-
-            row_zones.add(zone)
-            occupied_zones.add(zone)
-
-        if len(row_zones) > 1:
-            multi_zone_rows += 1
-
-        widest_row = max(widest_row, len(row["fragments"]))
-        total_fragments += len(row["fragments"])
-
-    return {
-        "page": page_blocks[0]["page"],
-        "row_count": len(rows),
-        "fragment_count": total_fragments,
-        "occupied_zones": occupied_zones,
-        "multi_zone_rows": multi_zone_rows,
-        "widest_row": widest_row,
-    }
-
 
 def run_diagnostics(filename):
     document, extracted_blocks, extraction_time = extract_pdf(filename)

@@ -507,9 +507,22 @@ def _section_document(title, body, language="en"):
     return _xhtml_document(title, body, language=language)
 
 
-def _package_document(title, creator, identifier, images, sections, language="en"):
+EPUB_STYLESHEET = (
+    "body { line-height: 1.45; }\n"
+    "p { margin: 0 0 0.8em; }\n"
+    ".stanza { margin: 0 0 1.5em; text-indent: 0; }\n"
+    ".index-entry { margin: 0; }\n"
+    ".illustration { margin: 1em auto; text-align: center; }\n"
+    ".illustration img { height: auto; max-width: 100%; }\n"
+)
+
+
+def _package_document(
+    title, creator, identifier, images, sections, language="en", modified=None
+):
     language = _escape_xml(language or "en")
-    modified = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    if modified is None:
+        modified = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     creator_item = f"<dc:creator>{_escape_xml(creator)}</dc:creator>" if creator else ""
     image_items = []
     for asset_path, image in images.items():
@@ -555,8 +568,8 @@ def _package_document(title, creator, identifier, images, sections, language="en
 """
 
 
-def write_epub(structure, title, creator, output_path, language="en"):
-    """Write an EPUB 3 archive and return its path."""
+def _epub_content(structure, title, creator, identifier, language):
+    """Build the XHTML parts, images and metadata for one EPUB."""
     image_paths = {}
     images = {}
     for block in structure.get("content_blocks", []):
@@ -591,9 +604,50 @@ def write_epub(structure, title, creator, output_path, language="en"):
     if not sections:
         raise ValueError("No readable content was found for the EPUB.")
 
+    modified = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    package = _package_document(
+        title,
+        creator,
+        identifier,
+        images,
+        sections,
+        language=language,
+        modified=modified,
+    )
+    nav = _navigation_document(sections, language=language)
+    section_documents = [
+        (
+            f"OEBPS/{_section_href(index)}",
+            _section_document(section_title, body, language=language),
+        )
+        for index, (section_title, body) in enumerate(sections, start=1)
+    ]
+    return {
+        "title": title,
+        "creator": creator,
+        "identifier": f"urn:uuid:{identifier}",
+        "language": language or "en",
+        "publication_date": modified,
+        "package": package,
+        "nav": nav,
+        "sections": section_documents,
+        "stylesheet": EPUB_STYLESHEET,
+        "images": images,
+    }
+
+
+def write_epub(structure, title, creator, output_path, language="en", collect=False):
+    """Write an EPUB 3 archive and return its path.
+
+    With ``collect=True``, return ``(path, content)``. The content holds the
+    built XHTML, stylesheet and images, so the AZW3 writer can reuse them
+    without reading and parsing the EPUB archive again.
+    """
+    identifier = str(uuid4())
+    content = _epub_content(structure, title, creator, identifier, language)
+
     output_path = Path(output_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    identifier = str(uuid4())
 
     with ZipFile(output_path, "w") as epub:
         epub.writestr("mimetype", "application/epub+zip", compress_type=ZIP_STORED)
@@ -611,37 +665,28 @@ def write_epub(structure, title, creator, output_path, language="en"):
         )
         epub.writestr(
             "OEBPS/package.opf",
-            _package_document(
-                title, creator, identifier, images, sections, language=language
-            ),
+            content["package"],
             compress_type=ZIP_DEFLATED,
         )
         epub.writestr(
             "OEBPS/nav.xhtml",
-            _navigation_document(sections, language=language),
+            content["nav"],
             compress_type=ZIP_DEFLATED,
         )
-        for index, (section_title, body) in enumerate(sections, start=1):
-            epub.writestr(
-                f"OEBPS/{_section_href(index)}",
-                _section_document(section_title, body, language=language),
-                compress_type=ZIP_DEFLATED,
-            )
+        for href, xhtml in content["sections"]:
+            epub.writestr(href, xhtml, compress_type=ZIP_DEFLATED)
         epub.writestr(
             "OEBPS/styles.css",
-            "body { line-height: 1.45; }\n"
-            "p { margin: 0 0 0.8em; }\n"
-            ".stanza { margin: 0 0 1.5em; text-indent: 0; }\n"
-            ".index-entry { margin: 0; }\n"
-            ".illustration { margin: 1em auto; text-align: center; }\n"
-            ".illustration img { height: auto; max-width: 100%; }\n",
+            content["stylesheet"],
             compress_type=ZIP_DEFLATED,
         )
-        for asset_path, image in images.items():
+        for asset_path, image in content["images"].items():
             epub.writestr(
                 f"OEBPS/{asset_path}",
                 image["data"],
                 compress_type=ZIP_DEFLATED,
             )
 
+    if collect:
+        return output_path, content
     return output_path

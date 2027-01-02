@@ -4,62 +4,37 @@
 import sys
 from pathlib import Path
 
-from .azw3_validation import validate_azw3
-from .azw3_writer import Azw3ExportError, write_azw3
-from .epub_writer import default_epub_path, write_epub
-from .extraction import PdfOpenError, extract_pdf
-from .structure import analyze_structure
+from .converter import convert_pdf, create_book_output_directory
 
 
-def main():
-    filename = input("Enter PDF filename: ")
-    try:
-        document, extracted_blocks, extraction_time = extract_pdf(filename)
-    except (PdfOpenError, FileNotFoundError) as error:
-        print(f"Could not convert: {error}")
-        return 1
-    structure = analyze_structure(extracted_blocks, document)
-    metadata = document.metadata or {}
-    title = metadata.get("title") or Path(filename).stem
-    creator = metadata.get("author") or ""
-    epub_path = default_epub_path(filename)
-    write_epub(structure, title, creator, epub_path)
+def main(argv=None):
+    args = list(sys.argv[1:] if argv is None else argv)
+    if args:
+        pdf_path = Path(args[0])
+    else:
+        pdf_path = Path(input("Enter PDF filename: ").strip())
+    output_root = Path(args[1]) if len(args) > 1 else Path.cwd() / "output"
 
-    print(f"\nExtracted {len(extracted_blocks)} blocks from {len(document)} pages.")
-    print(
-        f"Organised {len(structure['chapters'])} chapters and "
-        f"{len(structure['cantos'])} Cantos."
-    )
-    stanza_count = sum(
-        len(stanzas) for stanzas in structure["stanzas_by_canto"].values()
-    )
-    image_count = sum(
-        block["category"] == "image" for block in structure["content_blocks"]
-    )
-    print(f"Detected {stanza_count} stanzas.")
-    print(f"Included {image_count} images.")
-    print(f"PDF extraction completed in {extraction_time:.2f} seconds.")
-    print(f"EPUB saved to {epub_path}.")
-    document.close()
+    def report(percent, message):
+        print(f"\r{percent:3d}% {message}", end="", flush=True)
 
     try:
-        azw3_path = write_azw3(epub_path)
-    except Azw3ExportError as error:
-        print(f"AZW3 export failed: {error}")
+        book_output = create_book_output_directory(pdf_path, output_root)
+        result = convert_pdf(
+            pdf_path,
+            book_output,
+            create_epub=True,
+            create_azw3=True,
+            progress_callback=report,
+        )
+    except Exception as error:
+        print(f"\nCould not convert: {error}")
         return 1
 
-    validation = validate_azw3(azw3_path)
-    if not validation.valid:
-        print(f"AZW3 validation failed for {azw3_path}:")
-        for error in validation.errors:
-            print(f"  {error}")
-        return 1
-
-    print(
-        f"AZW3 structure checked: {validation.record_count} records, "
-        f"{validation.text_record_count} text records."
-    )
-    print(f"AZW3 saved to {azw3_path}.")
+    print()
+    for name, path in result["paths"].items():
+        print(f"{name} saved to {path}")
+    print(f"Pages: {result['page_count']}. OCR pages: {result['ocr_pages']}.")
     return 0
 
 

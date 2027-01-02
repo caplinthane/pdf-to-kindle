@@ -5,6 +5,7 @@ import re
 import struct
 import time
 from collections import defaultdict
+from io import BytesIO
 
 from .azw3_errors import Azw3ExportError
 
@@ -479,7 +480,8 @@ def _build_kf8_indexes(skeleton, fragment_chunks):
     )
 
 
-def _pdb_record(title, records):
+def _write_pdb_record(stream, title, records):
+    """Write a complete Palm database to a binary stream, one record at a time."""
     encoded_title = title.encode("ascii", "ignore")[:31]
     header = bytearray(78)
     header[: len(encoded_title)] = encoded_title
@@ -499,7 +501,17 @@ def _pdb_record(title, records):
         )
         offset += len(record)
 
-    return bytes(header) + bytes(record_table) + b"\x00\x00" + b"".join(records)
+    stream.write(header)
+    stream.write(record_table)
+    stream.write(b"\x00\x00")
+    for record in records:
+        stream.write(record)
+
+
+def _pdb_record(title, records):
+    buffer = BytesIO()
+    _write_pdb_record(buffer, title, records)
+    return buffer.getvalue()
 
 
 def _palmdoc_compress(data):
