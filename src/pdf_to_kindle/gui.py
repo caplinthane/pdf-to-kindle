@@ -360,14 +360,18 @@ class KindleConverterWindow(QMainWindow):
 
         buttons = QHBoxLayout()
         buttons.setSpacing(10)
+        buttons.addStretch(1)
         self.choose_button = QPushButton("Choose PDFs")
+        self.choose_button.setFixedSize(150, 36)
         self.choose_button.clicked.connect(self._choose_pdfs)
-        buttons.addWidget(self.choose_button, 1)
+        buttons.addWidget(self.choose_button)
         self.convert_button = QPushButton("CONVERT   ↓")
         self.convert_button.setObjectName("primaryButton")
+        self.convert_button.setFixedSize(150, 36)
         self.convert_button.setEnabled(False)
         self.convert_button.clicked.connect(self._start_from_selection)
-        buttons.addWidget(self.convert_button, 2)
+        buttons.addWidget(self.convert_button)
+        buttons.addStretch(1)
         shell_layout.addLayout(buttons)
 
         self._refresh_status()
@@ -565,7 +569,7 @@ QPushButton:hover {{ background: #34303a; }}
 QPushButton:disabled {{ color: #aaa; background: #393640; }}
 QPushButton#smallButton {{ font-size: 9pt; padding: 4px 10px; }}
 QPushButton#primaryButton {{ background: {ACCENT}; color: white; font-weight: 700;
-                             padding: 13px 24px; }}
+                             padding: 8px 18px; }}
 QPushButton#primaryButton:hover {{ background: #4ade80; }}
 """
 
