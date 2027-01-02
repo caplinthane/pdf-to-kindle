@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="assets/cat-logo.svg" alt="PDF to Kindle cat logo" width="170">
+  <img src="src/pdf_to_kindle/assets/app-icon.svg" alt="PDF to Kindle cat reading a book" width="170">
   <h1>PDF to Kindle</h1>
   <p>Turn PDFs into EPUB and AZW3 ebooks.</p>
   <p><strong>Desktop app / Batch conversion / Linux and Windows</strong></p>
@@ -170,6 +170,8 @@ The project code is licensed under [GNU AGPL-3.0-only](LICENSE). You can redistr
 Section 13 of the license applies to network use. If you run a modified version as a network service, you must offer its source to users.
 
 Dependencies have separate license terms. PyMuPDF is available under AGPLv3 or a commercial license; PyQt is available under GPLv3 or a commercial license. Review and include applicable third-party notices when distributing a packaged app.
+
+The app bundles the Space Grotesk and Inter fonts under the SIL Open Font License 1.1. The license texts are in `src/pdf_to_kindle/assets/fonts/`.
 
 ## Security
 

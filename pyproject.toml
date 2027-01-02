@@ -25,6 +25,13 @@ pdf-to-kindle-check-azw3 = "pdf_to_kindle.azw3_validation:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+pdf_to_kindle = [
+    "assets/*.svg",
+    "assets/fonts/*.ttf",
+    "assets/fonts/*.txt",
+]
+
 [project.optional-dependencies]
 dev = [
     "pytest>=8.0",
