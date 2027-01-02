@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 220" role="img" aria-labelledby="title">
+  <title id="title">PDF to Kindle cat reading a book</title>
+  <defs>
+    <linearGradient id="purple" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#6f2bff"/>
+      <stop offset="1" stop-color="#c48fff"/>
+    </linearGradient>
+  </defs>
+  <rect width="260" height="220" rx="24" fill="#08080b"/>
+  <g fill="none" stroke="#f5f2fa" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M84 104 72 46l42 26q16-8 32 0l42-26-12 58c4 22-16 36-40 38-24-2-44-16-40-38Z"/>
+    <path d="M104 104q8 9 16 0M140 104q8 9 16 0"/>
+    <path d="M122 118q8 6 16 0" stroke="url(#purple)"/>
+  </g>
+  <g fill="#f5f2fa">
+    <path d="M66 146q36-20 64-6v54q-28-14-64 6Z"/>
+    <path d="M194 146q-36-20-64-6v54q28-14 64 6Z"/>
+  </g>
+  <path d="M130 140v54" fill="none" stroke="url(#purple)" stroke-width="5" stroke-linecap="round"/>
+  <g fill="none" stroke="#08080b" stroke-width="3" stroke-linecap="round" opacity="0.45">
+    <path d="M80 162q26-11 44-3M80 176q26-11 44-3M136 159q20-8 44 3M136 173q20-8 44 3"/>
+  </g>
+  <path d="M168 142h12v30l-6-6-6 6Z" fill="url(#purple)"/>
+</svg>
