@@ -10,6 +10,7 @@ import pymupdf
 from .heuristics import classify_block, weighted_body_font_size
 from .images import prepare_image
 from .ocr import ocr_page_data, page_needs_ocr
+from .ocr_cleanup import clean_ocr_text
 from .text_cleanup import clean_text
 
 
@@ -308,6 +309,7 @@ def extract_pdf(filename, progress_callback=None, ocr=False, stats=None):
             else:
                 if stats is not None:
                     stats["ocr_pages"] = stats.get("ocr_pages", 0) + 1
+                _clean_ocr_page_data(page_data)
 
         has_page_text = any(
             "lines" in page_block
@@ -402,6 +404,17 @@ def extract_pdf(filename, progress_callback=None, ocr=False, stats=None):
     mark_repeated_page_furniture(extracted_blocks, page_heights)
     extraction_time = time.perf_counter() - extraction_start
     return document, extracted_blocks, extraction_time
+
+
+def _clean_ocr_page_data(page_data):
+    """Fix common OCR word errors in the text of one OCR page."""
+    if not isinstance(page_data, dict):
+        return
+    for block in page_data.get("blocks", []):
+        for line in block.get("lines", []):
+            for span in line.get("spans", []):
+                if isinstance(span.get("text"), str):
+                    span["text"] = clean_ocr_text(span["text"])
 
 
 def _classify_text_blocks(blocks, page_heights):
