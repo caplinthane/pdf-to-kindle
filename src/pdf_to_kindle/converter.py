@@ -15,6 +15,10 @@ from .paths import unique_output_path
 from .structure import analyze_structure
 
 
+class ConversionCancelled(Exception):
+    """Raised when a conversion is stopped by the user."""
+
+
 def _safe_book_name(name):
     name = re.sub(r"^_?OceanofPDF\.com[_\s]*", "", name, flags=re.IGNORECASE)
     name = re.sub(r"_+-_+", " - ", name)
@@ -71,6 +75,7 @@ def convert_pdf(
     create_azw3=True,
     progress_callback=None,
     ocr=False,
+    cancel_event=None,
 ):
     """Convert a PDF to the selected formats and return the generated paths."""
     pdf_path = Path(pdf_path)
@@ -86,6 +91,8 @@ def convert_pdf(
     output_stem = _safe_book_name(pdf_path.stem)
 
     def report(percent, message):
+        if cancel_event is not None and cancel_event.is_set():
+            raise ConversionCancelled()
         if progress_callback:
             progress_callback(percent, message)
 

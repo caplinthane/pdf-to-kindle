@@ -1,5 +1,7 @@
 """Tests for batch conversion with worker processes."""
 
+import threading
+
 import pymupdf
 
 from pdf_to_kindle.batch import convert_pdfs
@@ -70,3 +72,65 @@ class TestConvertPdfs:
         )
         assert summary["successes"] == ["one.pdf"]
         assert summary["failures"] == []
+        assert summary["cancelled"] is False
+        assert summary["total"] == 1
+
+    def test_step_callback_reports_steps(self, tmp_path):
+        pdf = _make_pdf(tmp_path / "one.pdf")
+        steps = []
+        summary = convert_pdfs(
+            [pdf],
+            tmp_path / "out",
+            create_epub=True,
+            create_azw3=False,
+            max_workers=1,
+            step_callback=lambda name, message: steps.append((name, message)),
+        )
+        assert summary["successes"] == ["one.pdf"]
+        assert steps
+        assert all(name == "one.pdf" for name, _ in steps)
+        assert any("Creating EPUB" in message for _, message in steps)
+
+    def test_cancel_stops_current_book(self, tmp_path):
+        pdf = _make_pdf(tmp_path / "one.pdf")
+        cancel = threading.Event()
+
+        def on_step(name, message):
+            del name
+            if "Reading PDF" in message:
+                cancel.set()
+
+        summary = convert_pdfs(
+            [pdf],
+            tmp_path / "out",
+            create_epub=True,
+            create_azw3=False,
+            max_workers=1,
+            step_callback=on_step,
+            cancel_event=cancel,
+        )
+        assert summary["cancelled"] is True
+        assert summary["successes"] == []
+        assert summary["results"] == []
+
+    def test_cancel_skips_pending_books(self, tmp_path):
+        first = _make_pdf(tmp_path / "one.pdf")
+        second = _make_pdf(tmp_path / "two.pdf")
+        cancel = threading.Event()
+
+        def on_progress(done, total, name):
+            del done, total, name
+            cancel.set()
+
+        summary = convert_pdfs(
+            [first, second],
+            tmp_path / "out",
+            create_epub=True,
+            create_azw3=False,
+            max_workers=1,
+            progress_callback=on_progress,
+            cancel_event=cancel,
+        )
+        assert summary["cancelled"] is True
+        assert summary["successes"] == ["one.pdf"]
+        assert summary["total"] == 2
