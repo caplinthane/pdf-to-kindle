@@ -3,26 +3,62 @@
   <defs>
     <linearGradient id="purple" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#7d3dff"/>
-      <stop offset="1" stop-color="#c99bff"/>
+      <stop offset="1" stop-color="#d0a6ff"/>
     </linearGradient>
     <linearGradient id="background" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#17112a"/>
+      <stop offset="0" stop-color="#1a1230"/>
       <stop offset="1" stop-color="#08080b"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.45" r="0.55">
+      <stop offset="0" stop-color="#8b43ff" stop-opacity="0.38"/>
+      <stop offset="1" stop-color="#8b43ff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="cat" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#33245a"/>
+      <stop offset="1" stop-color="#171128"/>
+    </linearGradient>
+    <linearGradient id="pageL" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#d9cdf2"/>
+    </linearGradient>
+    <linearGradient id="pageR" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f7f3ff"/>
+      <stop offset="1" stop-color="#c9b6ea"/>
+    </linearGradient>
+    <linearGradient id="cover" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#49307d"/>
+      <stop offset="1" stop-color="#241a40"/>
     </linearGradient>
   </defs>
   <rect width="260" height="220" rx="28" fill="url(#background)"/>
-  <g fill="none" stroke="#f5f2fa" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" transform="translate(0 -6)">
-    <path d="M92 112C85 107 82 100 84 92L74 43Q72 33 82 37L117 57Q130 52 143 57L178 37Q188 33 186 43L176 92C178 100 175 107 168 112C160 124 146 130 130 130C114 130 100 124 92 112Z"/>
-    <path d="M99 91q9 10 18 0M143 91q9 10 18 0"/>
-    <path d="M124 103q6 7 12 0" stroke="url(#purple)"/>
+  <ellipse cx="130" cy="100" rx="108" ry="96" fill="url(#glow)"/>
+  <ellipse cx="130" cy="201" rx="98" ry="11" fill="#000000" opacity="0.45"/>
+  <g fill="url(#cover)" stroke="#2a1d4a" stroke-width="2" stroke-linejoin="round">
+    <path d="M28 144Q80 118 130 144V208Q80 182 28 208Z"/>
+    <path d="M232 144Q180 118 130 144V208Q180 182 232 208Z"/>
   </g>
-  <g fill="#f5f2fa" stroke="#f5f2fa" stroke-width="6" stroke-linejoin="round">
-    <path d="M34 142q48-22 96 0v60q-48-20-96 0Z"/>
-    <path d="M226 142q-48-22-96 0v60q48-20 96 0Z"/>
+  <g fill="#b6a4d8">
+    <path d="M34 146Q82 124 130 148V204Q82 182 34 204Z"/>
+    <path d="M226 146Q178 124 130 148V204Q178 182 226 204Z"/>
   </g>
-  <path d="M130 144v60" fill="none" stroke="url(#purple)" stroke-width="6" stroke-linecap="round"/>
-  <g fill="none" stroke="#08080b" stroke-width="4" stroke-linecap="round" opacity="0.4">
-    <path d="M54 160q26-11 50-3M54 177q26-11 50-3M156 157q24-8 50 3M156 174q24-8 50 3"/>
+  <g stroke="#ffffff" stroke-width="4" stroke-linejoin="round">
+    <path d="M34 142Q82 120 130 144V200Q82 178 34 200Z" fill="url(#pageL)"/>
+    <path d="M226 142Q178 120 130 144V200Q178 178 226 200Z" fill="url(#pageR)"/>
   </g>
-  <path d="M188 136h15v36l-7.5-7-7.5 7Z" fill="url(#purple)"/>
+  <path d="M130 144V202" fill="none" stroke="url(#purple)" stroke-width="6" stroke-linecap="round"/>
+  <g fill="none" stroke="#2b2145" stroke-width="4" stroke-linecap="round" opacity="0.38">
+    <path d="M52 158Q78 148 104 156M52 171Q78 161 100 169M52 184Q74 175 92 182"/>
+    <path d="M152 156Q172 149 186 154M152 169Q172 162 186 167M152 182Q168 176 180 180"/>
+  </g>
+  <path d="M196 138h15v40l-7.5-8-7.5 8Z" fill="url(#purple)"/>
+  <path d="M199 143v26" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" opacity="0.35"/>
+  <g transform="translate(0 -6)">
+    <path d="M92 112C85 107 82 100 84 92L74 43Q72 33 82 37L117 57Q130 52 143 57L178 37Q188 33 186 43L176 92C178 100 175 107 168 112C160 124 146 130 130 130C114 130 100 124 92 112Z" fill="url(#cat)" stroke="#f5f2fa" stroke-width="6" stroke-linejoin="round"/>
+    <path d="M86 52L83 74L105 64Z" fill="url(#purple)" opacity="0.85"/>
+    <path d="M174 52L177 74L155 64Z" fill="url(#purple)" opacity="0.85"/>
+    <g fill="none" stroke="#f5f2fa" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M99 91q9 10 18 0M143 91q9 10 18 0"/>
+      <path d="M124 103q6 7 12 0" stroke="url(#purple)"/>
+    </g>
+  </g>
 </svg>
