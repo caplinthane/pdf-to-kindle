@@ -23,6 +23,8 @@ All notable changes to this project are listed in this file.
 
 ### Changed
 
+- EPUB styles now use serif body text, justified paragraphs, sized headings, and clearer stanza and illustration spacing.
+
 - The cat in the app icon has round, full cheeks instead of the hollow, skeletal outline, and white whiskers.
 
 - The CLI uses `convert_pdf`, so it now shares OCR support, language metadata, per-book output folders and validation with the app.
