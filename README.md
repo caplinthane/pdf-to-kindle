@@ -11,7 +11,7 @@ PDF to Kindle analyzes a PDF's text and layout, then creates EPUB and/or AZW3 fi
 
 ## Features
 
-- Convert one PDF or a batch of PDFs from the PyQt desktop app. Choose files or drag and drop them. See the selected files, the progress, and the result for each book in the window.
+- Convert one PDF or a batch of PDFs from the PyQt desktop app. Choose files or drag and drop them. See the selected files, the progress, the current step, and the result for each book in the window. Cancel a running job, and open the output folder from the result panel.
 - Choose EPUB, AZW3, or both formats and select an output folder.
 - Track conversion progress and see which files need attention.
 - Save each book in a separate, safely named folder without overwriting existing output.
