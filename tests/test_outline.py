@@ -2,6 +2,7 @@
 
 from pdf_to_kindle.epub_writer import _book_sections, _group_blocks_by_outline
 from pdf_to_kindle.outline import get_outline_sections
+from pdf_to_kindle.structure import split_front_matter
 
 
 class FakeDocument:
@@ -51,6 +52,38 @@ def _block(page, text):
     return {"page": page, "text": text, "lines": [text], "category": "body"}
 
 
+class TestSplitFrontMatter:
+    def test_short_leading_blocks_become_front_matter(self):
+        blocks = [
+            {**_block(1, "Title"), "category": "body"},
+            {
+                **_block(2, "Body text " * 12),
+                "category": "body",
+            },
+        ]
+        front, main = split_front_matter(blocks)
+        assert [item["text"] for item in front] == ["Title"]
+        assert main == blocks[1:]
+
+    def test_short_lines_all_stay_in_content(self):
+        blocks = [
+            {**_block(1, "short line one"), "category": "body"},
+            {**_block(2, "short line two"), "category": "body"},
+        ]
+        front, main = split_front_matter(blocks)
+        assert front == []
+        assert main == blocks
+
+    def test_body_first_on_page_one_has_no_front_matter(self):
+        blocks = [
+            {**_block(1, "Body text " * 12), "category": "body"},
+            {**_block(2, "More body text " * 12), "category": "body"},
+        ]
+        front, main = split_front_matter(blocks)
+        assert front == []
+        assert main == blocks
+
+
 class TestOutlineSections:
     def test_groups_blocks_by_page(self):
         blocks = [_block(1, "intro"), _block(2, "one"), _block(4, "two")]
@@ -84,6 +117,28 @@ class TestOutlineSections:
         assert [title for title, _ in sections] == ["Front matter", "One", "Two"]
         assert "<h1>One</h1>" in sections[1][1]
         assert "<h1>Two</h1>" in sections[2][1]
+
+    def test_generic_book_keeps_front_matter_in_own_section(self):
+        long_text = (
+            "This is the main body text of the book, long enough to be prose "
+            "with many more words."
+        )
+        structure = {
+            "content_blocks": [
+                {**_block(1, "The Book Title"), "category": "body"},
+                {**_block(1, "Copyright 2020 by the Author"), "category": "body"},
+                {**_block(2, long_text), "category": "body"},
+            ],
+            "outline_sections": [],
+            "chapters": [],
+            "cantos": [],
+        }
+        sections = _book_sections(structure, {})
+        assert [title for title, _ in sections] == ["Front matter", "Content"]
+        assert "The Book Title" in sections[0][1]
+        assert "Copyright 2020" in sections[0][1]
+        assert "main body text" in sections[1][1]
+        assert "The Book Title" not in sections[1][1]
 
     def test_single_outline_entry_falls_back(self):
         structure = {
