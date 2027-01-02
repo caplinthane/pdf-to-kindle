@@ -1,26 +1,26 @@
 <div align="center">
-  <img src="src/pdf_to_kindle/assets/app-icon.svg" alt="PDF to Kindle cat reading a book" width="170">
+  <img src="src/pdf_to_kindle/assets/app-icon.svg" alt="PDF to Kindle cat reading a book" width="110">
   <h1>PDF to Kindle</h1>
-  <p>Turn PDFs into EPUB and AZW3 ebooks.</p>
-  <p><strong>Desktop app / Batch conversion / Linux and Windows</strong></p>
+  <p>Turn PDFs into EPUB and AZW3 ebooks. Desktop app and batch converter for Linux and Windows.</p>
+  <p>
+    <a href="https://github.com/caplinthane/pdf-to-kindle/actions/workflows/ci.yml"><img src="https://github.com/caplinthane/pdf-to-kindle/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
+    <img src="https://img.shields.io/badge/license-AGPL--3.0-4493f8" alt="License: AGPL-3.0">
+    <img src="https://img.shields.io/badge/python-3.10%2B-a371f7" alt="Python 3.10 or newer">
+    <img src="https://img.shields.io/badge/platform-Linux%20%7C%20Windows-f0883e" alt="Linux and Windows">
+    <img src="https://img.shields.io/badge/formats-EPUB%20%7C%20AZW3-22c55e" alt="EPUB and AZW3">
+  </p>
 </div>
-
-PDF to Kindle analyzes a PDF's text and layout, then creates EPUB and/or AZW3 files.
 
 ![PDF to Kindle desktop app](assets/app-screenshot.png)
 
 ## Features
 
-- Convert one PDF or a batch of PDFs from the PyQt desktop app. Choose files or drag and drop them. See the selected files, the progress, the current step, and the result for each book in the window. Cancel a running job, and open the output folder from the result panel.
-- Choose EPUB, AZW3, or both formats and select an output folder.
-- Track conversion progress and see which files need attention.
-- Save each book in a separate, safely named folder without overwriting existing output.
-- Detect chapters from the PDF outline, chapter labels, and poetry structure, and use the outline to split sections.
-- Clean text: expand ligature glyphs, remove soft hyphens, and join words split at the line end with a hyphen.
-- Preserve eligible embedded illustrations and convert images with masks or unusual colours to PNG.
-- Write one XHTML file and one spine item per section, so large books stay small per file.
-- Optional OCR for scanned pages with no text layer. Turn on "OCR scanned pages" in the app. This needs the Tesseract OCR program installed on your system.
-- Create AZW3 with the project's Python writer and check its file structure.
+- **Drop PDFs and convert.** Choose files or drag them onto the window. Watch each step, stop a job, and open the output folder from the result panel.
+- **Keeps the book structure.** Finds chapters from the PDF outline and chapter labels, and keeps poems as stanzas. Moves front matter and indexes to their own sections, and removes repeated page headers.
+- **Cleans the text.** Fixes ligature symbols and soft hyphens, and joins words that were split across lines.
+- **Keeps the pictures.** Copies useful illustrations and turns images with masks or odd colour formats into PNG files.
+- **Reads scans when you ask.** Turn on "OCR scanned pages" for pages with no text layer. This needs the Tesseract program on your system.
+- **Checks what it writes.** Each section is its own small XHTML file, and the AZW3 writer verifies the file structure after writing.
 
 ## Install
 
@@ -44,8 +44,7 @@ python -m pip install -e .
 
 ### Tesseract for OCR (optional)
 
-OCR reads text from scanned pages. It needs the Tesseract program.
-Install it before you turn on "OCR scanned pages" in the app or use `ocr=True` in the API.
+OCR reads text from scanned pages. Install Tesseract before you turn on "OCR scanned pages" in the app.
 
 Linux (Debian, Ubuntu):
 
@@ -53,15 +52,11 @@ Linux (Debian, Ubuntu):
 sudo apt install tesseract-ocr
 ```
 
-Linux (Fedora):
+Linux (Fedora and Arch):
 
 ```bash
 sudo dnf install tesseract
-```
-
-Linux (Arch):
-
-```bash
+# or
 sudo pacman -S tesseract
 ```
 
@@ -91,7 +86,7 @@ Or run it as a module:
 python -m pdf_to_kindle
 ```
 
-Select one or more PDFs, choose the formats and output folder, then start conversion. The app processes files in order, reports progress, and continues after an individual file fails.
+Select one or more PDFs and choose the formats and output folder. The app converts books in parallel and continues when one book fails.
 
 Each input gets its own output folder. For example, converting `ice.pdf` to both formats creates:
 
@@ -104,24 +99,36 @@ output/
 
 ## Command line
 
-Run the interactive converter:
+Convert a PDF:
 
 ```bash
-pdf-to-kindle-cli
+pdf-to-kindle-cli book.pdf
+```
+
+Pass an output root as the second argument to change where the book folder goes:
+
+```bash
+pdf-to-kindle-cli book.pdf ~/Books/output
 ```
 
 Check an AZW3 file's structure:
 
 ```bash
-pdf-to-kindle-check-azw3 output/book.azw3
+pdf-to-kindle-check-azw3 output/book/book.azw3
 ```
 
-This checks the Palm database, KF8 indexes, and text records. It cannot guarantee compatibility with every Kindle model; verify the file on your target device.
+This checks the Palm database, KF8 indexes and text records. It cannot guarantee compatibility with every Kindle model; verify the file on your target device.
 
 Run PDF extraction diagnostics separately:
 
 ```bash
 python tools/diagnostics.py path/to/book.pdf
+```
+
+Measure conversion time on sample PDFs:
+
+```bash
+python tools/benchmark.py
 ```
 
 ## Python API
@@ -155,11 +162,11 @@ ruff format --check src tests
 pytest
 ```
 
-See [ROADMAP.md](ROADMAP.md) for the improvement plan.
+See [CHANGELOG.md](CHANGELOG.md) for recent changes and [ROADMAP.md](ROADMAP.md) for the improvement plan.
 
 ## Project status
 
-The project is under active development. PDFs vary widely, so review results for complex layouts, scanned pages, and unusual typography.
+The project is under active development. PDFs vary widely, so review results for complex layouts, scanned pages and unusual typography.
 
 ## License
 

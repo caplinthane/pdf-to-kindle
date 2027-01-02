@@ -1,6 +1,7 @@
 # Licensed under GNU AGPL-3.0-only. See LICENSE.
 """Extract text, layout, and images from PDF pages."""
 
+import logging
 import re
 import time
 from pathlib import Path
@@ -12,6 +13,8 @@ from .images import prepare_image
 from .ocr import ocr_page_data, page_needs_ocr
 from .ocr_cleanup import clean_ocr_text
 from .text_cleanup import clean_text
+
+logger = logging.getLogger(__name__)
 
 
 class PdfOpenError(ValueError):
@@ -235,7 +238,7 @@ def _extract_epub_image_block(
             image_format=image_block.get("ext", ""),
         )
     except ValueError as error:
-        print(f"Skipping unsupported image on page {page_number}: {error}")
+        logger.warning("Skipping unsupported image on page %s: %s", page_number, error)
         if image_warnings is not None:
             image_warnings.append(
                 {
@@ -246,7 +249,7 @@ def _extract_epub_image_block(
             )
         return None
     for warning in warnings:
-        print(f"Image warning on page {page_number}: {warning}")
+        logger.warning("Image warning on page %s: %s", page_number, warning)
         if image_warnings is not None:
             image_warnings.append(
                 {"page": page_number, "message": warning, "skipped": False}
@@ -286,13 +289,7 @@ def extract_pdf(filename, progress_callback=None, ocr=False, stats=None):
         page = document[page_index]
         page_rect = page.rect
         page_heights[page_index + 1] = page_rect.height
-        if progress_callback is None:
-            print(
-                f"\rExtracting PDF: page {page_index + 1}/{page_count}",
-                end="",
-                flush=True,
-            )
-        else:
+        if progress_callback is not None:
             progress_callback(page_index + 1, page_count)
         # uses dictionary extraction to retain font, size, and position
         # information that plain text extraction would otherwise discard
@@ -305,7 +302,7 @@ def extract_pdf(filename, progress_callback=None, ocr=False, stats=None):
             try:
                 page_data = ocr_page_data(page)
             except Exception as error:
-                print(f"OCR failed on page {page_index + 1}: {error}")
+                logger.warning("OCR failed on page %s: %s", page_index + 1, error)
             else:
                 if stats is not None:
                     stats["ocr_pages"] = stats.get("ocr_pages", 0) + 1

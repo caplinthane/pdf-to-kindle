@@ -2,9 +2,12 @@
 """Structural checks for unencrypted AZW3/KF8 files."""
 
 import argparse
+import codecs
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
+
+_XML_PREFIX_RE = re.compile(r"</?[A-Za-z][\w.-]*:[A-Za-z]")
 
 
 @dataclass
@@ -152,6 +155,41 @@ def _validate_index(records, index, label, errors):
         errors.append(f"{label} INDX entry offsets are invalid")
 
 
+def _check_text_records(
+    records, text_count, extra_data_flags, record_size, text_length
+):
+    """Decode text records one at a time and return the error messages."""
+    errors = []
+    decoded_size = 0
+    xml_tag_found = False
+    text_tail = ""
+    decoder = codecs.getincrementaldecoder("utf-8")()
+    try:
+        for record in records[1 : text_count + 1]:
+            text_record = _strip_text_record_trailers(record, extra_data_flags)
+            decoded = _decompress_palmdoc(text_record)
+            if len(decoded) > record_size:
+                raise ValueError("decoded text record exceeds the declared record size")
+            decoded_size += len(decoded)
+            text = decoder.decode(decoded)
+            window_text = text_tail + text
+            if not xml_tag_found and _XML_PREFIX_RE.search(window_text):
+                xml_tag_found = True
+            text_tail = window_text[-256:]
+        decoder.decode(b"", final=True)
+    except UnicodeDecodeError:
+        errors.append("PalmDOC text records do not form valid UTF-8")
+        return errors
+    except ValueError as error:
+        errors.append(f"PalmDOC text record is malformed: {error}")
+        return errors
+    if decoded_size != text_length:
+        errors.append("PalmDOC decoded text length does not match the MOBI header")
+    if xml_tag_found:
+        errors.append("KF8 text contains XML-prefixed tags that Kindle HTML cannot use")
+    return errors
+
+
 def validate_azw3(path):
     """Check the PalmDB and KF8 record structure of an AZW3 file."""
     path = Path(path)
@@ -188,7 +226,8 @@ def validate_azw3(path):
         return report
 
     ends = offsets[1:] + [len(data)]
-    records = [data[start:end] for start, end in zip(offsets, ends)]
+    view = memoryview(data)
+    records = [view[start:end] for start, end in zip(offsets, ends)]
     record0 = records[0]
     if len(record0) < 16 + 264 or record0[16:20] != b"MOBI":
         report.errors.append("record 0 is missing a complete KF8 MOBI header")
@@ -230,31 +269,11 @@ def validate_azw3(path):
             f"0x{extra_data_flags:08x}"
         )
     elif compression == 2 and text_count + 1 <= record_count:
-        decoded_records = []
-        try:
-            for record in records[1 : text_count + 1]:
-                text_record = _strip_text_record_trailers(record, extra_data_flags)
-                decoded = _decompress_palmdoc(text_record)
-                if len(decoded) > record_size:
-                    raise ValueError(
-                        "decoded text record exceeds the declared record size"
-                    )
-                decoded_records.append(decoded)
-            decoded_text = b"".join(decoded_records)
-            if len(decoded_text) != text_length:
-                report.errors.append(
-                    "PalmDOC decoded text length does not match the MOBI header"
-                )
-            try:
-                decoded_text.decode("utf-8")
-            except UnicodeDecodeError:
-                report.errors.append("PalmDOC text records do not form valid UTF-8")
-            if re.search(rb"</?[A-Za-z][\w.-]*:[A-Za-z]", decoded_text):
-                report.errors.append(
-                    "KF8 text contains XML-prefixed tags that Kindle HTML cannot use"
-                )
-        except ValueError as error:
-            report.errors.append(f"PalmDOC text record is malformed: {error}")
+        report.errors.extend(
+            _check_text_records(
+                records, text_count, extra_data_flags, record_size, text_length
+            )
+        )
 
     for offset, expected in (
         (224, 0xFFFFFFFF),
@@ -290,9 +309,9 @@ def validate_azw3(path):
         report.errors.append("MOBI full-name range extends past record 0")
     elif full_name_length:
         try:
-            record0[full_name_offset : full_name_offset + full_name_length].decode(
-                "utf-8"
-            )
+            bytes(
+                record0[full_name_offset : full_name_offset + full_name_length]
+            ).decode("utf-8")
         except UnicodeDecodeError:
             report.errors.append("MOBI full name is not valid UTF-8")
 
